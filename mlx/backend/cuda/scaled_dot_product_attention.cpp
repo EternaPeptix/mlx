@@ -339,9 +339,14 @@ bool supports_sdpa_cudnn(
     return false;
   }
 
-  // D_qk and D_v must be a multiple of 8 with maximum value 128.
-  if ((q.shape(-1) % 8 != 0) || (q.shape(-1) > 128) || (v.shape(-1) % 8 != 0) ||
-      (v.shape(-1) > 128)) {
+  // cuDNN historically limited D_qk and D_v to 128.  Newer Blackwell/cuDNN
+  // combinations may support 256, but keep that path opt-in until it has been
+  // validated across the CUDA versions supported by MLX.
+  static bool allow_hd256 =
+      env::get_var("MLX_CUDA_EXPERIMENTAL_CUDNN_SDPA_HD256", 0);
+  int max_head_dim = allow_hd256 ? 256 : 128;
+  if ((q.shape(-1) % 8 != 0) || (q.shape(-1) > max_head_dim) ||
+      (v.shape(-1) % 8 != 0) || (v.shape(-1) > max_head_dim)) {
     return false;
   }
 
