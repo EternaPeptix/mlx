@@ -2,9 +2,9 @@
 
 This branch is the MLX-core part of a coordinated public experiment:
 
-- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-uvmax-optimization-stack-v2)
-- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-uvmax-optimization-stack-v2)
-- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-uvmax-optimization-stack-v2)
+- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-uvmax-optimization-stack-v3)
+- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-uvmax-optimization-stack-v3)
+- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-uvmax-optimization-stack-v3)
 
 This branch preserves the exact Darwin/JACCL lineage used by the two-Mac Kimi
 K3 benchmarks. It is based on the `address-rdma-gpu-locks` JACCL integration
@@ -21,20 +21,21 @@ improved median decode throughput from `12.0465` to `12.9399` tok/s while
 retaining the reference completion digest. No additional MLX-core change is
 required for that schedule.
 
-The current coordinated MLX-LM code commit
-`076f1bda08744a50501b69036d7aa21b1a9cccee` additionally contains the
+The current coordinated MLX-LM commit
+`2787e74691376dca045c0fd55bf503eb6499c05b` additionally contains the
 authoritative packed MoE front, exact row-tiled KDA prefill, exact fused
-experts, and fused expert-down/route reduction. With those paths and the exact
-asynchronous schedule, the latest full-model TP2 screen reached `13.5835`
-decode tok/s versus `13.2985` before the down/reduction fusion (`+2.14%`) and
-`12.9824` for the earlier control (`+4.63%` cumulatively), while retaining the
-canonical completion digest. A separate 1,067-token coding prompt reached
-`13.5102` tok/s (`+1.86%` over the fused-expert stack and `+4.50%`
-cumulatively).
+experts/down reduction, AttnRes/RMSNorm fusion, corrected exact router, and
+zero-copy KDA skinny-projection pack. With those paths and the exact
+asynchronous schedule, the latest five-run full-model TP2 screen reached
+`14.0268` decode tok/s, `+1.53%` over the corrected-router stack and `+3.26%`
+over fused down/reduction alone, while retaining the canonical completion
+digest. A separate 1,067-token coding prompt reached `13.9971` tok/s
+(`+1.57%` over the corrected-router stack).
 
-A fused-router follow-on reached `13.7189` median decode tok/s but changed the
-canonical completion digest in all five live repetitions. It is deliberately
-excluded from the coordinated v2 branch.
+An earlier SIMD-reduction router reached `13.7189` median decode tok/s but
+changed the canonical completion digest in all five live repetitions. It is
+rejected and excluded. The corrected sequential-reduction router retained the
+digest and reached `13.8160` tok/s before the KDA skinny pack was added.
 
 The row-4 KDA path also improved full-model prefill from `146.3746` to
 `147.4168` prompt tok/s at 2K target context and from a `153.2673` warmed
@@ -43,7 +44,7 @@ approximately `6.93 GiB` of persistent duplicate projection storage per rank.
 These features are implemented above MLX core and remain opt-in; no additional
 MLX-core change is needed for the measured gains. The sanitized run record is
 published in the coordinated
-[EXO branch](https://github.com/EternaPeptix/exo/blob/experiment/kimi-k3-uvmax-optimization-stack-v2/docs/kimi_k3_tp2_benchmark_20260730.json).
+[EXO branch](https://github.com/EternaPeptix/exo/blob/experiment/kimi-k3-uvmax-optimization-stack-v3/docs/kimi_k3_tp2_benchmark_20260730.json).
 
 Earlier DGX Spark CUDA/MoE experiments remain public on
 [`experiment/exo-mlx-inference-optimizations`](https://github.com/EternaPeptix/mlx/tree/experiment/exo-mlx-inference-optimizations).
