@@ -22,15 +22,15 @@ retaining the reference completion digest. No additional MLX-core change is
 required for that schedule.
 
 The current coordinated MLX-LM commit
-`2787e74691376dca045c0fd55bf503eb6499c05b` additionally contains the
+`fefa7588ce0e84e9905da198fd2899693c45d0bd` additionally contains the
 authoritative packed MoE front, exact row-tiled KDA prefill, exact fused
 experts/down reduction, AttnRes/RMSNorm fusion, corrected exact router, and
-zero-copy KDA skinny-projection pack. With those paths and the exact
+zero-copy KDA skinny/wide projection packs. With those paths and the exact
 asynchronous schedule, the latest five-run full-model TP2 screen reached
-`14.0268` decode tok/s, `+1.53%` over the corrected-router stack and `+3.26%`
-over fused down/reduction alone, while retaining the canonical completion
-digest. A separate 1,067-token coding prompt reached `13.9971` tok/s
-(`+1.57%` over the corrected-router stack).
+`14.1097` decode tok/s, `+0.59%` over skinny-only and `+3.87%` over fused
+down/reduction alone, while retaining the canonical completion digest. A
+separate 1,067-token coding prompt reached `14.0764` tok/s (`+0.57%` over
+skinny-only). The wide pack adds no persistent model allocation.
 
 An earlier SIMD-reduction router reached `13.7189` median decode tok/s but
 changed the canonical completion digest in all five live repetitions. It is
