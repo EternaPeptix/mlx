@@ -1,0 +1,22 @@
+# Kimi K3 EXO/MLX experiment
+
+This branch is the MLX-core part of a coordinated public experiment:
+
+- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-exo-mlx-stack)
+- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-exo-mlx-stack)
+- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-exo-mlx-stack)
+
+This branch preserves the exact Darwin/JACCL lineage used by the two-Mac Kimi
+K3 benchmarks. It is based on the `address-rdma-gpu-locks` JACCL integration
+and adds the eval-walk and read-only gather-index caching changes used by the
+installed `0.32.0.dev20260730+57b87fe4` runtime.
+
+Those CPU-side scheduling changes do not alter evaluated operations or their
+numerical order. The benchmarked build retained four-rail JACCL and produced
+the reference deterministic Kimi K3 completion digest.
+
+Earlier DGX Spark CUDA/MoE experiments remain public on
+[`experiment/exo-mlx-inference-optimizations`](https://github.com/EternaPeptix/mlx/tree/experiment/exo-mlx-inference-optimizations).
+They are deliberately not replayed onto this newer JACCL base because CUDA QMM
+layout changed upstream and that combination has not been revalidated.
+
