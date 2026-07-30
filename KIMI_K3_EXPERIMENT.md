@@ -2,9 +2,9 @@
 
 This branch is the MLX-core part of a coordinated public experiment:
 
-- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-distributed-optimizations)
-- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-distributed-optimizations)
-- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-distributed-optimizations)
+- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-uvmax-optimization-stack)
+- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-uvmax-optimization-stack)
+- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-uvmax-optimization-stack)
 
 This branch preserves the exact Darwin/JACCL lineage used by the two-Mac Kimi
 K3 benchmarks. It is based on the `address-rdma-gpu-locks` JACCL integration
@@ -20,6 +20,14 @@ schedule on top of this exact runtime. Its matched canonical TP2 screening run
 improved median decode throughput from `12.0465` to `12.9399` tok/s while
 retaining the reference completion digest. No additional MLX-core change is
 required for that schedule.
+
+The current coordinated MLX-LM commit
+`c7b1c3b77e91cd47e91885f186fa33ba274d8bf8` additionally contains the
+authoritative packed MoE front and exact row-tiled KDA prefill experiments.
+The packed path retained the canonical digest and reached `12.9576` tok/s in
+the latest five-repetition TP2 screen while removing approximately `6.93 GiB`
+of persistent duplicate projection storage per rank. Those features are
+implemented above MLX core and remain opt-in.
 
 Earlier DGX Spark CUDA/MoE experiments remain public on
 [`experiment/exo-mlx-inference-optimizations`](https://github.com/EternaPeptix/mlx/tree/experiment/exo-mlx-inference-optimizations).
