@@ -272,14 +272,16 @@ void RoPE::eval_gpu(
     N *= in.shape(i);
   }
 
-  // if input has < 4 dims or row_contiguous: if we can donate the input, reuse
-  // the buffer if in is not donatable, we allocate a new buffer for the output
-  // with the same strides as input if input has > 4 dims and is not
-  // row_contigous, we copy the input to a new buffer (we should not be here
-  // often) in case it is partial rotation: we reuse if input is donatable and
-  // copy if it is not donatable
+  // Row-contiguous inputs can safely donate their storage or preserve their
+  // layout in a fresh allocation. Arbitrarily strided inputs must first be
+  // copied to a contiguous output buffer. In particular, split views of a
+  // head/sequence transpose can have strides that span storage outside a
+  // shape-sized output allocation.
+  //
+  // In case of partial rotation, reuse the input when it is donatable and copy
+  // it otherwise.
   bool partial = dims_ < D;
-  bool layout_ok = ndim <= 4 || in.flags().row_contiguous;
+  bool layout_ok = in.flags().row_contiguous;
 
   if (layout_ok) {
     if (in.is_donatable()) {
