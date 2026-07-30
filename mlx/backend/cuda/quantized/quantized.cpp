@@ -256,7 +256,13 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
     // expert. The generic gather kernel treats every assignment as a separate
     // M=1 GEMM and wastes most of a tensor-core M tile. Group consecutive rows
     // into useful M tiles instead.
-    if (right_sorted_ && M == 1) {
+    // The sorted kernel currently uses an unpredicated N=256 tile and reads
+    // consecutive rows from x. A missing lhs_indices argument only guarantees
+    // identity rows when x was not broadcast across the gathered batch.
+    bool sorted_shape_supported =
+        (N % 256 == 0) &&
+        (x.size() == static_cast<size_t>(B) * M * K);
+    if (right_sorted_ && M == 1 && sorted_shape_supported) {
       call_qmm_sm80_sorted();
       return;
     }

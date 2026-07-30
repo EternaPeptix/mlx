@@ -1185,6 +1185,10 @@ class TestQuantized(mlx_tests.MLXTestCase):
 
         parameters = [
             # L, K, D, E, I, transpose
+            # CUDA's optimized sorted kernel uses an N=256 tile. These valid
+            # N=128-aligned shapes must safely use the generic QMM path.
+            (32, 512, 128, 4, 2, True, "affine"),
+            (32, 512, 384, 4, 2, True, "affine"),
             (32, 512, 512, 4, 2, True, "affine"),
             (32, 512, 544, 4, 2, True, "mxfp4"),
             (32, 512, 544, 4, 2, True, "nvfp4"),
@@ -1270,6 +1274,42 @@ class TestQuantized(mlx_tests.MLXTestCase):
                 self.assertTrue(mx.allclose(y1, y2, atol=tol))
                 self.assertTrue(mx.allclose(y1, y3, atol=tol))
                 self.assertTrue(mx.allclose(y1, y4, atol=tol))
+
+    def test_gather_qmm_sorted_broadcast_lhs(self):
+        # Omitting lhs_indices permits x's batch dimensions to broadcast to
+        # rhs_indices. The CUDA sorted kernel groups consecutive x rows, so it
+        # must fall back when those rows are not an identity mapping.
+        key = mx.random.key(0)
+        k1, k2 = mx.random.split(key)
+        E, N, K = 4, 256, 512
+        dtype = mx.float16 if mx.default_device() == mx.gpu else mx.float32
+        x = mx.random.normal((1, 1, K), key=k1).astype(dtype)
+        w = mx.random.normal((E, N, K), key=k2).astype(dtype)
+        qw, scales, biases = mx.quantize(w, group_size=64, bits=4)
+        indices = mx.array([0, 0, 1, 1, 2, 2, 3, 3], dtype=mx.uint32)
+
+        expected = mx.gather_qmm(
+            x,
+            qw,
+            scales,
+            biases,
+            rhs_indices=indices,
+            group_size=64,
+            bits=4,
+        )
+        actual = mx.gather_qmm(
+            x,
+            qw,
+            scales,
+            biases,
+            rhs_indices=indices,
+            group_size=64,
+            bits=4,
+            sorted_indices=True,
+        )
+
+        self.assertEqual(actual.shape, expected.shape)
+        self.assertTrue(mx.allclose(actual, expected, atol=1e-3))
 
     def test_gather_qmm_grad(self):
         def gather_qmm_ref(x, w, s, b, lhs, rhs, trans, sort):
