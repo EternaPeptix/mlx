@@ -2,9 +2,9 @@
 
 This branch is the MLX-core part of a coordinated public experiment:
 
-- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-uvmax-optimization-stack-v4)
-- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-uvmax-optimization-stack-v4)
-- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-uvmax-optimization-stack-v4)
+- [EXO](https://github.com/EternaPeptix/exo/tree/experiment/kimi-k3-uvmax-optimization-stack-v6)
+- [MLX-LM](https://github.com/EternaPeptix/mlx-lm/tree/experiment/kimi-k3-uvmax-optimization-stack-v6)
+- [MLX](https://github.com/EternaPeptix/mlx/tree/experiment/kimi-k3-uvmax-optimization-stack-v6)
 
 This branch preserves the exact Darwin/JACCL lineage used by the two-Mac Kimi
 K3 benchmarks. It is based on the `address-rdma-gpu-locks` JACCL integration
@@ -14,6 +14,12 @@ installed `0.32.0.dev20260730+57b87fe4` runtime.
 Those CPU-side scheduling changes do not alter evaluated operations or their
 numerical order. The benchmarked build retained four-rail JACCL and produced
 the reference deterministic Kimi K3 completion digest.
+
+The v6 checkpoint does not promote another MLX-core kernel. Its executable
+core remains the benchmarked `57b87fe47cfce34d6dc59d0e274d8ee36bfb9308`
+lineage. Wider MLA attention blocks and affine-8 QMV tilings remain separate
+probes because they were either unsupported for the required shape or slower
+than this reference.
 
 The coordinated MLX-LM branch adds an opt-in eager asynchronous decode
 schedule on top of this exact runtime. Its matched canonical TP2 screening run
@@ -45,7 +51,7 @@ approximately `6.93 GiB` of persistent duplicate projection storage per rank.
 These features are implemented above MLX core and remain opt-in; no additional
 MLX-core change is needed for the measured gains. The sanitized run record is
 published in the coordinated
-[EXO branch](https://github.com/EternaPeptix/exo/blob/experiment/kimi-k3-uvmax-optimization-stack-v4/docs/kimi_k3_tp2_benchmark_20260730.json).
+[EXO branch](https://github.com/EternaPeptix/exo/blob/experiment/kimi-k3-uvmax-optimization-stack-v6/docs/kimi_k3_tp2_benchmark_20260730.json).
 
 Earlier DGX Spark CUDA/MoE experiments remain public on
 [`experiment/exo-mlx-inference-optimizations`](https://github.com/EternaPeptix/mlx/tree/experiment/exo-mlx-inference-optimizations).
