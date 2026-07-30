@@ -204,6 +204,20 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
         mode_,
         encoder);
   };
+  auto call_qmm_sm80_sorted = [&]() {
+    out.set_data(cu::malloc_async(out.nbytes(), encoder));
+    qmm_sm80_sorted(
+        x,
+        w,
+        scales,
+        biases,
+        rhs_indices,
+        out,
+        bits_,
+        group_size_,
+        mode_,
+        encoder);
+  };
   auto call_qmm_naive = [&]() {
     out.set_data(cu::malloc_async(out.nbytes(), encoder));
     qmm_naive(
@@ -237,6 +251,15 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
   };
 
   if (can_use_qmm_sm80) {
+    // A sorted right-hand gather is the MoE prefill shape used by mlx-lm:
+    // x is [assignments, 1, K] and consecutive assignments select the same
+    // expert. The generic gather kernel treats every assignment as a separate
+    // M=1 GEMM and wastes most of a tensor-core M tile. Group consecutive rows
+    // into useful M tiles instead.
+    if (right_sorted_ && M == 1) {
+      call_qmm_sm80_sorted();
+      return;
+    }
     if (can_use_qmv && (M * B < 8)) {
       call_qmv();
     } else {
