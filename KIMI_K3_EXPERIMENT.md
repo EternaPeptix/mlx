@@ -23,11 +23,20 @@ required for that schedule.
 
 The current coordinated MLX-LM commit
 `c7b1c3b77e91cd47e91885f186fa33ba274d8bf8` additionally contains the
-authoritative packed MoE front and exact row-tiled KDA prefill experiments.
-The packed path retained the canonical digest and reached `12.9576` tok/s in
-the latest five-repetition TP2 screen while removing approximately `6.93 GiB`
-of persistent duplicate projection storage per rank. Those features are
-implemented above MLX core and remain opt-in.
+authoritative packed MoE front, exact row-tiled KDA prefill, and exact fused
+expert experiments. With those paths and the exact asynchronous schedule, the
+latest full-model TP2 screen reached `13.2985` decode tok/s versus a matched
+`12.9824` control (`+2.44%`) while retaining the canonical completion digest.
+A separate 1,067-token coding prompt reached `13.2637` tok/s (`+2.59%`).
+
+The row-4 KDA path also improved full-model prefill from `146.3746` to
+`147.4168` prompt tok/s at 2K target context and from a `153.2673` warmed
+control to `154.9942` prompt tok/s at 8K. The packed path removes
+approximately `6.93 GiB` of persistent duplicate projection storage per rank.
+These features are implemented above MLX core and remain opt-in; no additional
+MLX-core change is needed for the measured gains. The sanitized run record is
+published in the coordinated
+[EXO branch](https://github.com/EternaPeptix/exo/blob/experiment/kimi-k3-uvmax-optimization-stack/docs/kimi_k3_tp2_benchmark_20260730.json).
 
 Earlier DGX Spark CUDA/MoE experiments remain public on
 [`experiment/exo-mlx-inference-optimizations`](https://github.com/EternaPeptix/mlx/tree/experiment/exo-mlx-inference-optimizations).
