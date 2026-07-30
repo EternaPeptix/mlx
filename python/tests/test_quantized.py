@@ -1,5 +1,6 @@
 # Copyright © 2023 Apple Inc.
 
+import os
 import unittest
 from itertools import product
 
@@ -1310,6 +1311,45 @@ class TestQuantized(mlx_tests.MLXTestCase):
 
         self.assertEqual(actual.shape, expected.shape)
         self.assertTrue(mx.allclose(actual, expected, atol=1e-3))
+
+    @unittest.skipUnless(mx.cuda.is_available(), "CUDA is not available")
+    def test_gather_qmm_sorted_rejects_legacy_packed_env(self):
+        # A process-global flag cannot distinguish ordinary MXFP4 arrays from
+        # buffers rewritten into the experimental packed physical layout.
+        key = mx.random.key(0)
+        k1, k2 = mx.random.split(key)
+        E, B, K = 4, 8, 512
+        x = mx.random.normal((B, 1, K), key=k1).astype(mx.bfloat16)
+        indices = mx.array([0, 0, 1, 1, 2, 2, 3, 3], dtype=mx.uint32)
+
+        variable = "MLX_CUDA_SORTED_QMM_PACKED"
+        previous = os.environ.get(variable)
+        os.environ[variable] = "1"
+        try:
+            # N=256 selects the specialized path; N=128 falls back. Both must
+            # reject the unverifiable process-global layout request.
+            for N in [256, 128]:
+                with self.subTest(N=N):
+                    w = mx.random.normal((E, N, K), key=k2).astype(mx.bfloat16)
+                    qw, scales = mx.quantize(w, mode="mxfp4")
+                    out = mx.gather_qmm(
+                        x,
+                        qw,
+                        scales,
+                        rhs_indices=indices,
+                        mode="mxfp4",
+                        sorted_indices=True,
+                    )
+                    with self.assertRaisesRegex(
+                        RuntimeError,
+                        "packed buffers do not carry verifiable layout metadata",
+                    ):
+                        mx.eval(out)
+        finally:
+            if previous is None:
+                os.environ.pop(variable, None)
+            else:
+                os.environ[variable] = previous
 
     def test_gather_qmm_grad(self):
         def gather_qmm_ref(x, w, s, b, lhs, rhs, trans, sort):

@@ -7,6 +7,7 @@
 #include "mlx/dtype_utils.h"
 #include "mlx/fast_primitives.h"
 #include "mlx/primitives.h"
+#include "mlx/utils.h"
 
 #include <nvtx3/nvtx3.hpp>
 
@@ -154,6 +155,18 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
   nvtx3::scoped_range r("GatherQMM::eval_gpu");
   auto& s = stream();
   auto& encoder = cu::get_command_encoder(s);
+
+  // Packed weights currently retain the same shape and dtype as ordinary
+  // MXFP4 buffers. A process-global environment variable therefore cannot
+  // prove that a particular array uses the packed physical layout. Check
+  // before any dispatch so an unsupported sorted shape cannot silently fall
+  // back to a kernel which interprets an intentionally packed buffer as the
+  // ordinary layout.
+  if (env::get_var("MLX_CUDA_SORTED_QMM_PACKED", 0)) {
+    throw std::runtime_error(
+        "[gather_qmm] MLX_CUDA_SORTED_QMM_PACKED is disabled because packed "
+        "buffers do not carry verifiable layout metadata.");
+  }
 
   array x = ensure_row_contiguous(inputs[0], encoder, s);
   const array& w = inputs[1];

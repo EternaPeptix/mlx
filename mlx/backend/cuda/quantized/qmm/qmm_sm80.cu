@@ -7,7 +7,6 @@
 #include "mlx/backend/cuda/kernel_utils.cuh"
 #include "mlx/backend/cuda/quantized/qmm/qmm.h"
 #include "mlx/backend/cuda/quantized/qmm/qmm_utils.h"
-#include "mlx/utils.h"
 
 #include "cuda_jit_sources.h"
 
@@ -135,10 +134,7 @@ void qmm_sm80_sorted(
   int tile_rows = cute::size<0>(cta_tiler);
 
   auto [ctype_x, ctype_q, ctype_s] = get_qmm_cutlass_types(x, bits, mode);
-  bool packed_opt_in = env::get_var("MLX_CUDA_SORTED_QMM_PACKED", 0);
-  bool packed_b =
-      packed_opt_in && mode == QuantizationMode::Mxfp4 && bits == 4 &&
-      group_size == 32 && n % 256 == 0 && k % 64 == 0;
+  bool packed_b = false;
 
   // At short and medium prompt lengths, map a bounded number of CTA slots to
   // each expert, with a device-side fallback to direct rows for heavily
