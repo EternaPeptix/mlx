@@ -69,10 +69,8 @@ array indices_or_default(
   }
 
   Shape shape(x.shape().begin(), x.shape().end() - 2);
-  int total = safe_cast(
-      std::reduce(
-          shape.begin(), shape.end(), int64_t{1}, std::multiplies<int64_t>{}),
-      "gather");
+  int total =
+      std::reduce(shape.begin(), shape.end(), 1, std::multiplies<int>());
 
   // The identity row indices are constant per shape, but
   // MoE decode was rebuilding them — one Arange kernel dispatch plus a
