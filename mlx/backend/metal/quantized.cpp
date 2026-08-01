@@ -641,9 +641,40 @@ bool k3_affine8_rowpair_enabled() {
   return enabled;
 }
 
+bool k3_packed_front_rowpair_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_PACKED_FRONT_ROWPAIR");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_PACKED_FRONT_ROWPAIR must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool is_k3_affine8_rowtile_shape(int K, int N) {
   return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
+}
+
+bool is_k3_packed_front_rowtile_shape(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    int K,
+    int N) {
+  return K == 7168 && N == 10624 && x.ndim() == 3 && x.shape(-3) == 1 &&
+      x.shape(-2) == 8 && x.shape(-1) == 7168 && w.ndim() == 2 &&
+      w.shape(-2) == 10624 && w.shape(-1) == 1792 && w.dtype() == uint32 &&
+      scales.ndim() == 2 && scales.shape(-2) == 10624 &&
+      scales.shape(-1) == 112 && scales.dtype() == bfloat16 && biases &&
+      biases->ndim() == 2 && biases->shape(-2) == 10624 &&
+      biases->shape(-1) == 112 && biases->dtype() == bfloat16;
 }
 
 void qmv_k3_rowpair(
@@ -1839,7 +1870,9 @@ void dispatch_qmv(
   int B = out.size() / M / N;
   if (mode == "affine" && biases && group_size == 64 && bits == 8 &&
       x.dtype() == bfloat16 && B == 1 && M == 8 &&
-      is_k3_affine8_rowtile_shape(K, N) && k3_affine8_rowpair_enabled()) {
+      ((is_k3_affine8_rowtile_shape(K, N) && k3_affine8_rowpair_enabled()) ||
+       (is_k3_packed_front_rowtile_shape(x, w, scales, biases, K, N) &&
+        k3_packed_front_rowpair_enabled()))) {
     qmv_k3_rowpair(
         x, w, scales, biases, out, group_size, bits, M, N, K, d, s, mode);
     return;

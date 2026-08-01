@@ -13,6 +13,7 @@ import mlx_tests
 
 
 _SELECTOR = "MLX_METAL_K3_AFFINE8_ROWPAIR"
+_PACKED_SELECTOR = "MLX_METAL_K3_PACKED_FRONT_ROWPAIR"
 _PRODUCTION_SHAPES = (
     (7168, 896),
     (7168, 3072),
@@ -20,6 +21,7 @@ _PRODUCTION_SHAPES = (
     (3584, 7168),
     (3072, 7168),
 )
+_PACKED_FRONT_SHAPE = (7168, 10624)
 
 
 _CHILD_SOURCE = r"""
@@ -38,6 +40,7 @@ PRODUCTION_SHAPES = (
     (3584, 7168),
     (3072, 7168),
 )
+PACKED_FRONT_SHAPE = (7168, 10624)
 
 
 def arrays(m, k, n, *, layout="flat", seed=1626):
@@ -159,8 +162,107 @@ def main():
             layout="batch2",
             seed=3561,
         )
-        # The former future-only packed-front shape must remain on stock MLX.
-        result["removed_packed_front_m8"] = evaluate(8, 7168, 10624, seed=3562)
+        # The separate packed selector is unset, so the general flag must not
+        # claim the packed-front shape.
+        result["separate_packed_front_m8"] = evaluate(8, 7168, 10624, seed=3562)
+    elif mode == "packed_probe":
+        try:
+            evaluate(8, *PACKED_FRONT_SHAPE, layout="batch1", seed=1626)
+        except ValueError as error:
+            result["selector_reached"] = (
+                "MLX_METAL_K3_PACKED_FRONT_ROWPAIR" in str(error)
+            )
+        else:
+            result["selector_reached"] = False
+    elif mode == "packed_digests":
+        result["packed_front"] = evaluate(
+            8,
+            *PACKED_FRONT_SHAPE,
+            layout="batch1",
+            seed=2082,
+        )
+    elif mode == "packed_malformed":
+        try:
+            evaluate(
+                8,
+                *PACKED_FRONT_SHAPE,
+                layout="batch1",
+                seed=2083,
+            )
+        except ValueError as error:
+            result["selector_reached"] = (
+                "MLX_METAL_K3_PACKED_FRONT_ROWPAIR" in str(error)
+            )
+        else:
+            result["selector_reached"] = False
+    elif mode == "packed_controls":
+        for width in (*range(1, 8), 9):
+            result[f"width:{width}"] = evaluate(
+                width,
+                *PACKED_FRONT_SHAPE,
+                layout="batch1",
+                seed=2084,
+            )
+        result["nonmatching_m8"] = evaluate(
+            8,
+            7168,
+            10616,
+            layout="batch1",
+            seed=2085,
+        )
+        result["batched_b2_m8"] = evaluate(
+            8,
+            *PACKED_FRONT_SHAPE,
+            layout="batch2",
+            seed=2086,
+        )
+        result["flat_m8"] = evaluate(
+            8,
+            *PACKED_FRONT_SHAPE,
+            layout="flat",
+            seed=2091,
+        )
+        result["flattened_2x4_m8"] = evaluate(
+            8,
+            *PACKED_FRONT_SHAPE,
+            layout="flattened_2x4",
+            seed=2092,
+        )
+        result["singleton_batched_weights_m8"] = evaluate(
+            8,
+            *PACKED_FRONT_SHAPE,
+            layout="singleton_batched_weights",
+            seed=2093,
+        )
+        result["general_shape_m8"] = evaluate(
+            8,
+            7168,
+            896,
+            layout="batch1",
+            seed=2087,
+        )
+    elif mode == "coexistence_digests":
+        result["general"] = evaluate(
+            8,
+            7168,
+            896,
+            layout="batch1",
+            seed=2088,
+        )
+        result["packed"] = evaluate(
+            8,
+            *PACKED_FRONT_SHAPE,
+            layout="batch1",
+            seed=2082,
+        )
+    elif mode == "general_digest":
+        result["general"] = evaluate(
+            8,
+            7168,
+            896,
+            layout="batch1",
+            seed=2088,
+        )
     else:
         raise ValueError(f"unknown mode {mode!r}")
     print(json.dumps(result, sort_keys=True))
@@ -171,13 +273,21 @@ if __name__ == "__main__":
 """
 
 
-def _run_child(mode: str, selector: str | None) -> dict:
+def _run_child(
+    mode: str,
+    selector: str | None,
+    packed_selector: str | None = None,
+) -> dict:
     environment = os.environ.copy()
     environment["MLX_ENABLE_CACHE_THRASHING_CHECK"] = "0"
     if selector is None:
         environment.pop(_SELECTOR, None)
     else:
         environment[_SELECTOR] = selector
+    if packed_selector is None:
+        environment.pop(_PACKED_SELECTOR, None)
+    else:
+        environment[_PACKED_SELECTOR] = packed_selector
     completed = subprocess.run(
         [
             sys.executable,
@@ -236,7 +346,60 @@ class TestK3Affine8RowPair(mlx_tests.MLXTestCase):
         )
         self.assertIn("nonmatching_m8", results)
         self.assertIn("batched_b2_m8", results)
-        self.assertIn("removed_packed_front_m8", results)
+        self.assertIn("separate_packed_front_m8", results)
+
+
+@unittest.skipUnless(mx.metal.is_available(), "Metal is not available")
+class TestK3PackedFrontRowPair(mlx_tests.MLXTestCase):
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        probe = _run_child("packed_probe", None, "malformed")
+        if not probe["selector_reached"]:
+            architecture = mx.device_info().get("architecture", "unknown")
+            raise unittest.SkipTest(
+                "this Metal architecture routes packed M=8 through QMM before "
+                f"the row-pair selector ({architecture})"
+            )
+
+    def test_packed_front_is_bit_exact_when_unset_disabled_or_enabled(self):
+        unset = _run_child("packed_digests", None, None)
+        disabled = _run_child("packed_digests", None, "0")
+        enabled = _run_child("packed_digests", None, "1")
+        self.assertEqual(unset, disabled)
+        self.assertEqual(disabled, enabled)
+        self.assertEqual(set(enabled), {"packed_front"})
+        self.assertEqual(
+            tuple(enabled["packed_front"]["shape"]),
+            (1, 8, _PACKED_FRONT_SHAPE[1]),
+        )
+
+    def test_packed_front_malformed_selector_reaches_only_exact_match(self):
+        matching = _run_child("packed_malformed", None, "malformed")
+        self.assertTrue(matching["selector_reached"])
+
+        controls = _run_child("packed_controls", None, "malformed")
+        self.assertEqual(
+            {key for key in controls if key.startswith("width:")},
+            {*(f"width:{width}" for width in range(1, 8)), "width:9"},
+        )
+        self.assertIn("nonmatching_m8", controls)
+        self.assertIn("batched_b2_m8", controls)
+        self.assertIn("flat_m8", controls)
+        self.assertIn("flattened_2x4_m8", controls)
+        self.assertIn("singleton_batched_weights_m8", controls)
+        self.assertIn("general_shape_m8", controls)
+
+    def test_packed_and_general_selectors_coexist_independently(self):
+        baseline = _run_child("coexistence_digests", "0", "0")
+        enabled = _run_child("coexistence_digests", "1", "1")
+        self.assertEqual(baseline, enabled)
+
+        general_only = _run_child("general_digest", "1", "malformed")
+        self.assertEqual(general_only["general"], baseline["general"])
+
+        packed_only = _run_child("packed_digests", "malformed", "1")
+        self.assertEqual(packed_only["packed_front"], baseline["packed"])
 
 
 if __name__ == "__main__":
