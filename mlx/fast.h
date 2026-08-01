@@ -60,6 +60,19 @@ MLX_API array scaled_dot_product_attention(
     bool force_fused = false,
     StreamOrDevice s = {});
 
+/** Computes: O = softmax(s0 * Q0 @ K0.T + s1 * Q1 @ K1.T) @ V **/
+MLX_API array factorized_scaled_dot_product_attention(
+    const array& queries0,
+    const array& keys0,
+    const array& values,
+    const array& queries1,
+    const array& keys1,
+    const float scale0,
+    const float scale1,
+    const std::string& mask_mode = "",
+    std::optional<array> mask_arr = {},
+    StreamOrDevice s = {});
+
 using TemplateArg = std::variant<int, bool, Dtype>;
 using ScalarArg = std::variant<bool, int, float>;
 

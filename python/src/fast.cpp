@@ -387,6 +387,120 @@ void init_fast(nb::module_& parent_module) {
       )pbdoc");
 
   m.def(
+      "factorized_scaled_dot_product_attention",
+      [](const mx::array& queries0,
+         const mx::array& keys0,
+         const mx::array& values,
+         const mx::array& queries1,
+         const mx::array& keys1,
+         const float scale0,
+         const float scale1,
+         const std::variant<std::monostate, std::string, mx::array>& mask,
+         mx::StreamOrDevice s) {
+        if (std::holds_alternative<std::string>(mask)) {
+          const auto& mask_str = std::get<std::string>(mask);
+          if (mask_str != "causal") {
+            std::ostringstream msg;
+            msg << "[factorized_scaled_dot_product_attention] invalid mask "
+                   "option '"
+                << mask_str << "'. Must be 'causal', or an array.";
+            throw std::invalid_argument(msg.str());
+          }
+          return mx::fast::factorized_scaled_dot_product_attention(
+              queries0,
+              keys0,
+              values,
+              queries1,
+              keys1,
+              scale0,
+              scale1,
+              mask_str,
+              std::nullopt,
+              s);
+        }
+        if (std::holds_alternative<mx::array>(mask)) {
+          return mx::fast::factorized_scaled_dot_product_attention(
+              queries0,
+              keys0,
+              values,
+              queries1,
+              keys1,
+              scale0,
+              scale1,
+              "array",
+              std::get<mx::array>(mask),
+              s);
+        }
+        return mx::fast::factorized_scaled_dot_product_attention(
+            queries0,
+            keys0,
+            values,
+            queries1,
+            keys1,
+            scale0,
+            scale1,
+            "",
+            std::nullopt,
+            s);
+      },
+      "q0"_a,
+      "k0"_a,
+      "v"_a,
+      "q1"_a,
+      "k1"_a,
+      nb::kw_only(),
+      "scale0"_a,
+      "scale1"_a,
+      "mask"_a = nb::none(),
+      "stream"_a = nb::none(),
+      nb::sig(
+          "def factorized_scaled_dot_product_attention(q0: array, k0: array, v: array, q1: array, k1: array, *, scale0: float, scale1: float, mask: Union[None, str, array] = None, stream: Union[None, Stream, Device] = None) -> array"),
+      R"pbdoc(
+        Factorized multi-head attention with two independent score sources.
+
+        This computes
+
+        ``softmax(scale0 * (q0 @ k0.T) + scale1 * (q1 @ k1.T) + mask) @ v``.
+
+        .. note::
+
+          This initial implementation uses the composite fallback and
+          materializes both score sources. It is a correctness path, not the
+          bounded-memory kernel intended for long-context inference.
+
+        Each key source may use its own grouped-query head count. The number of
+        heads in both query sources must match, while each key head count must
+        independently divide the query head count. The primary key ``k0`` and
+        value ``v`` must have the same head count.
+
+        In the following the dimensions are given by:
+
+        * ``B``: The batch size.
+        * ``N_q``: The number of query heads.
+        * ``N_kv0``: The number of primary key and value heads.
+        * ``N_kv1``: The number of secondary key heads.
+        * ``T_q``: The number of queries per example.
+        * ``T_kv``: The number of keys and values per example.
+        * ``D0`` and ``D1``: The primary and secondary per-head dimensions.
+        * ``D_v``: The value per-head dimension.
+
+        Args:
+            q0 (array): Primary queries with shape ``[B, N_q, T_q, D0]``.
+            k0 (array): Primary keys with shape ``[B, N_kv0, T_kv, D0]``.
+            v (array): Values with shape ``[B, N_kv0, T_kv, D_v]``.
+            q1 (array): Secondary queries with shape ``[B, N_q, T_q, D1]``.
+            k1 (array): Secondary keys with shape ``[B, N_kv1, T_kv, D1]``.
+            scale0 (float): Scale applied to the primary queries.
+            scale1 (float): Scale applied to the secondary queries.
+            mask (str or array, optional): A boolean or additive array
+              broadcastable to ``[B, N_q, T_q, T_kv]``, or ``"causal"`` for
+              lower-right-aligned causal masking. Default: ``None``.
+
+        Returns:
+            array: The output with shape ``[B, N_q, T_q, D_v]``.
+      )pbdoc");
+
+  m.def(
       "metal_kernel",
       [](const std::string& name,
          const std::vector<std::string>& input_names,
