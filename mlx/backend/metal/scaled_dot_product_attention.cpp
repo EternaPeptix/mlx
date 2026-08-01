@@ -361,6 +361,155 @@ void sdpa_full_self_attention_metal(
   compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
 }
 
+void factorized_sdpa_full_metal(
+    const Stream& s,
+    metal::Device& d,
+    const array& q0,
+    const array& k0,
+    const array& v,
+    const array& q1,
+    const array& k1,
+    float scale0,
+    float scale1,
+    array& o,
+    bool do_causal,
+    const std::optional<array>& mask) {
+  using namespace mlx::steel;
+
+  constexpr int bq = 32;
+  constexpr int bk = 16;
+  constexpr int bd0 = 128;
+  constexpr int bd1 = 64;
+  constexpr int bdv = 128;
+  constexpr int wm = 4;
+  constexpr int wn = 1;
+
+  const int B = q0.shape(0);
+  const int H = q0.shape(1);
+  const int qL = q0.shape(2);
+  const int kL = k0.shape(2);
+  const int gqa_factor0 = H / k0.shape(1);
+  const int gqa_factor1 = H / k1.shape(1);
+
+  const bool align_Q = (qL % bq) == 0;
+  const bool align_K = (kL % bk) == 0;
+  const bool has_mask = mask.has_value();
+  metal::MTLFCList func_consts = {
+      {&align_Q, MTL::DataType::DataTypeBool, 200},
+      {&align_K, MTL::DataType::DataTypeBool, 201},
+      {&has_mask, MTL::DataType::DataTypeBool, 300},
+      {&do_causal, MTL::DataType::DataTypeBool, 301}};
+
+  std::string base_name;
+  concatenate(
+      base_name,
+      "steel_factorized_attention_",
+      type_to_name(q0),
+      "_bq",
+      bq,
+      "_bk",
+      bk,
+      "_bd0",
+      bd0,
+      "_bd1",
+      bd1,
+      "_bdv",
+      bdv,
+      "_wm",
+      wm,
+      "_wn",
+      wn,
+      "_mask",
+      type_to_name(has_mask ? *mask : q0));
+
+  std::string hash_name;
+  concatenate(
+      hash_name,
+      base_name,
+      "_align_Q_",
+      (align_Q ? 't' : 'n'),
+      "_align_K_",
+      (align_K ? 't' : 'n'),
+      "_has_mask_",
+      (has_mask ? 't' : 'n'),
+      "_do_causal_",
+      (do_causal ? 't' : 'n'));
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  auto kernel = get_steel_factorized_attention_kernel(
+      d,
+      base_name,
+      hash_name,
+      func_consts,
+      q0,
+      bq,
+      bk,
+      bd0,
+      bd1,
+      bdv,
+      wm,
+      wn,
+      (has_mask ? *mask : q0));
+  compute_encoder.set_compute_pipeline_state(kernel);
+
+  const int NQ = (qL + bq - 1) / bq;
+  const int NK = (kL + bk - 1) / bk;
+  const int NQ_aligned = qL / bq;
+  const int NK_aligned = kL / bk;
+
+  FactorizedAttnParams params{/* int B = */ B,
+                              /* int H = */ H,
+                              /* int D0 = */ bd0,
+                              /* int D1 = */ bd1,
+                              /* int Dv = */ bdv,
+                              /* int qL = */ qL,
+                              /* int kL = */ kL,
+                              /* int gqa_factor0 = */ gqa_factor0,
+                              /* int gqa_factor1 = */ gqa_factor1,
+                              /* float scale0 = */ scale0,
+                              /* float scale1 = */ scale1,
+                              /* int NQ = */ NQ,
+                              /* int NK = */ NK,
+                              /* int NQ_aligned = */ NQ_aligned,
+                              /* int NK_aligned = */ NK_aligned,
+                              /* int qL_rem = */ (qL - NQ_aligned * bq),
+                              /* int kL_rem = */ (kL - NK_aligned * bk),
+                              /* int qL_off = */ (kL - qL),
+                              /* int64_t Q0_strides[3] = */
+                              {q0.strides(0), q0.strides(1), q0.strides(2)},
+                              /* int64_t K0_strides[3] = */
+                              {k0.strides(0), k0.strides(1), k0.strides(2)},
+                              /* int64_t V_strides[3] = */
+                              {v.strides(0), v.strides(1), v.strides(2)},
+                              /* int64_t Q1_strides[3] = */
+                              {q1.strides(0), q1.strides(1), q1.strides(2)},
+                              /* int64_t K1_strides[3] = */
+                              {k1.strides(0), k1.strides(1), k1.strides(2)},
+                              /* int64_t O_strides[3] = */
+                              {o.strides(0), o.strides(1), o.strides(2)}};
+
+  compute_encoder.set_input_array(q0, 0);
+  compute_encoder.set_input_array(k0, 1);
+  compute_encoder.set_input_array(v, 2);
+  compute_encoder.set_input_array(q1, 3);
+  compute_encoder.set_input_array(k1, 4);
+  compute_encoder.set_output_array(o, 5);
+  compute_encoder.set_bytes(params, 6);
+
+  if (has_mask) {
+    const auto& m = *mask;
+    AttnMaskParams mask_params{/* int64_t M_strides[3] = */ {
+        m.strides(0), m.strides(1), m.strides(2)}};
+    compute_encoder.set_bytes(mask_params, 7);
+    compute_encoder.set_input_array(m, 8);
+  }
+
+  MTL::Size grid_dims = MTL::Size(NQ, H, B);
+  MTL::Size group_dims = MTL::Size(32, wm, wn);
+  check_kernel_threadgroup_size(kernel, group_dims, base_name);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
 void sdpa_vector(
     const Stream& s,
     metal::Device& d,
@@ -711,6 +860,98 @@ std::tuple<bool, std::string> has_fused_kernel(
 }
 
 } // namespace
+
+bool FactorizedScaledDotProductAttention::use_fallback(
+    const array& q0,
+    const array& k0,
+    const array& v,
+    const array& q1,
+    const array& k1,
+    bool has_arr_mask,
+    bool do_causal,
+    bool is_training,
+    Stream s) {
+  (void)has_arr_mask;
+  if (is_training || s.device == Device::cpu) {
+    return true;
+  }
+
+  const bool supported_dtype = q0.dtype() == float16 || q0.dtype() == bfloat16;
+  const bool matching_dtypes = q0.dtype() == k0.dtype() &&
+      q0.dtype() == v.dtype() && q0.dtype() == q1.dtype() &&
+      q0.dtype() == k1.dtype();
+  const bool supported_dims = q0.shape(-1) == 128 && k0.shape(-1) == 128 &&
+      v.shape(-1) == 128 && q1.shape(-1) == 64 && k1.shape(-1) == 64;
+
+  const int query_length = q0.shape(2);
+  const int key_length = k0.shape(2);
+  const int query_heads = q0.shape(1);
+  const int primary_heads = k0.shape(1);
+  const int secondary_heads = k1.shape(1);
+  const bool supported_heads = (query_heads == 48 || query_heads == 96) &&
+      secondary_heads == 1 && primary_heads > 0 &&
+      query_heads % primary_heads == 0;
+  const bool supported_lengths =
+      query_length > 8 && (!do_causal || query_length <= key_length);
+
+  return !(
+      supported_dtype && matching_dtypes && supported_dims && supported_heads &&
+      supported_lengths);
+}
+
+void FactorizedScaledDotProductAttention::eval_gpu(
+    const std::vector<array>& inputs,
+    std::vector<array>& outputs) {
+  auto& s = stream();
+  auto& d = metal::device(s.device);
+
+  const auto& q0_pre = inputs[0];
+  const auto& k0_pre = inputs[1];
+  const auto& v_pre = inputs[2];
+  const auto& q1_pre = inputs[3];
+  const auto& k1_pre = inputs[4];
+  auto& o = outputs[0];
+
+  std::vector<array> copies;
+  copies.reserve(inputs.size());
+  auto copy_unless = [&copies, &s](const array& arr) -> const array& {
+    if (arr.strides(-1) == 1) {
+      return arr;
+    }
+    copies.push_back(contiguous_copy_gpu(arr, s));
+    return copies.back();
+  };
+
+  const auto& q0 = copy_unless(q0_pre);
+  const auto& k0 = copy_unless(k0_pre);
+  const auto& v = copy_unless(v_pre);
+  const auto& q1 = copy_unless(q1_pre);
+  const auto& k1 = copy_unless(k1_pre);
+
+  const int64_t str_oD = 1;
+  const int64_t str_oH = o.shape(3);
+  const int64_t str_oL = o.shape(1) * str_oH;
+  const int64_t str_oB = o.shape(2) * str_oL;
+  const size_t data_size = o.shape(0) * str_oB;
+  array::Flags flags{
+      /* bool contiguous = */ true,
+      /* bool row_contiguous = */ false,
+      /* bool col_contiguous = */ false,
+  };
+  o.set_data(
+      allocator::malloc(o.nbytes()),
+      data_size,
+      {str_oB, str_oH, str_oL, str_oD},
+      flags);
+
+  std::optional<array> mask = std::nullopt;
+  if (has_arr_mask_) {
+    mask = copy_unless(inputs[5]);
+  }
+
+  factorized_sdpa_full_metal(
+      s, d, q0, k0, v, q1, k1, scale0_, scale1_, o, do_causal_, mask);
+}
 
 bool ScaledDotProductAttention::use_fallback(
     const array& q,

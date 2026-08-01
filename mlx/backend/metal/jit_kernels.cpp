@@ -1335,6 +1335,44 @@ MTL::ComputePipelineState* get_steel_attention_kernel(
   return d.get_kernel(kernel_name, lib, hash_name, func_consts);
 }
 
+MTL::ComputePipelineState* get_steel_factorized_attention_kernel(
+    metal::Device& d,
+    const std::string& kernel_name,
+    const std::string& hash_name,
+    const metal::MTLFCList& func_consts,
+    const array& q,
+    int bq,
+    int bk,
+    int bd0,
+    int bd1,
+    int bdv,
+    int wm,
+    int wn,
+    const array& m) {
+  const auto& lib_name = kernel_name;
+  auto lib = d.get_library(lib_name, [&]() {
+    std::string kernel_source;
+    concatenate(
+        kernel_source,
+        metal::utils(),
+        metal::steel_factorized_attention(),
+        get_template_definition(
+            lib_name,
+            "factorized_attention",
+            get_type_string(q.dtype()),
+            bq,
+            bk,
+            bd0,
+            bd1,
+            bdv,
+            wm,
+            wn,
+            get_type_string(m.dtype())));
+    return kernel_source;
+  });
+  return d.get_kernel(kernel_name, lib, hash_name, func_consts);
+}
+
 MTL::ComputePipelineState* get_steel_attention_nax_kernel(
     metal::Device& d,
     const std::string& kernel_name,

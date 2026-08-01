@@ -36,6 +36,39 @@ struct AttnParams {
   int64_t O_strides[3]; ///< Output strides (B, H, L, D = 1)
 };
 
+struct FactorizedAttnParams {
+  int B; ///< Batch Size
+  int H; ///< Query Heads
+  int D0; ///< Primary Query/Key Head Dim
+  int D1; ///< Secondary Query/Key Head Dim
+  int Dv; ///< Value Head Dim
+
+  int qL; ///< Query Sequence Length
+  int kL; ///< Key Sequence Length
+
+  int gqa_factor0; ///< Primary Group Query factor
+  int gqa_factor1; ///< Secondary Group Query factor
+  float scale0; ///< Primary attention scale
+  float scale1; ///< Secondary attention scale
+
+  int NQ; ///< Number of query blocks
+  int NK; ///< Number of key/value blocks
+
+  int NQ_aligned; ///< Number of full query blocks
+  int NK_aligned; ///< Number of full key/value blocks
+
+  int qL_rem; ///< Remainder in last query block
+  int kL_rem; ///< Remainder in last key/value block
+  int qL_off; ///< Offset in query sequence start
+
+  int64_t Q0_strides[3]; ///< Primary Query strides (B, H, L, D = 1)
+  int64_t K0_strides[3]; ///< Primary Key strides (B, H, L, D = 1)
+  int64_t V_strides[3]; ///< Value strides (B, H, L, D = 1)
+  int64_t Q1_strides[3]; ///< Secondary Query strides (B, H, L, D = 1)
+  int64_t K1_strides[3]; ///< Secondary Key strides (B, H, L, D = 1)
+  int64_t O_strides[3]; ///< Output strides (B, H, L, D = 1)
+};
+
 struct AttnMaskParams {
   int64_t M_strides[3]; ///< Mask  strides (B, H, qL, kL = 1)
 };

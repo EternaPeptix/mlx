@@ -84,6 +84,7 @@ if(MLX_METAL_JIT)
   make_jit_source(gemv_masked)
 
   make_jit_source(steel/attn/kernels/steel_attention)
+  make_jit_source(steel/attn/kernels/steel_factorized_attention)
 
   if(MLX_METAL_VERSION GREATER_EQUAL 400
      AND MACOS_SDK_VERSION VERSION_GREATER_EQUAL 26.2

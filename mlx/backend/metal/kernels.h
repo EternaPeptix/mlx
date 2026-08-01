@@ -415,6 +415,21 @@ MTL::ComputePipelineState* get_steel_attention_kernel(
     int wn,
     const array& m);
 
+MTL::ComputePipelineState* get_steel_factorized_attention_kernel(
+    metal::Device& d,
+    const std::string& kernel_name,
+    const std::string& hash_name,
+    const metal::MTLFCList& func_consts,
+    const array& q,
+    int bq,
+    int bk,
+    int bd0,
+    int bd1,
+    int bdv,
+    int wm,
+    int wn,
+    const array& m);
+
 MTL::ComputePipelineState* get_steel_attention_nax_kernel(
     metal::Device& d,
     const std::string& kernel_name,

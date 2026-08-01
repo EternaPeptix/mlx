@@ -102,10 +102,117 @@ class TestFastFactorizedSDPA(mlx_tests.MLXTestCase):
             mx.allclose(output, expected, rtol=tolerance, atol=tolerance).item()
         )
 
+    def make_k3_inputs(
+        self,
+        *,
+        query_heads=48,
+        primary_heads=48,
+        query_length=9,
+        key_length=17,
+        dtype=mx.bfloat16,
+        noncontiguous=False,
+    ):
+        mx.random.seed(41)
+
+        def normal(shape):
+            return (0.15 * mx.random.normal(shape=shape)).astype(dtype)
+
+        if noncontiguous:
+            q0 = normal((1, query_length, query_heads, 128)).swapaxes(1, 2)
+            k0 = normal((1, key_length, primary_heads, 128)).swapaxes(1, 2)
+            v = normal((1, key_length, primary_heads, 128)).swapaxes(1, 2)
+            q1 = normal((1, query_length, query_heads, 64)).swapaxes(1, 2)
+            k1 = normal((1, key_length, 1, 64)).swapaxes(1, 2)
+        else:
+            q0 = normal((1, query_heads, query_length, 128))
+            k0 = normal((1, primary_heads, key_length, 128))
+            v = normal((1, primary_heads, key_length, 128))
+            q1 = normal((1, query_heads, query_length, 64))
+            k1 = normal((1, 1, key_length, 64))
+        return q0, k0, v, q1, k1
+
     def test_independent_gqa_and_scales(self):
         for dtype in (mx.float32, mx.float16, mx.bfloat16):
             with self.subTest(dtype=dtype):
                 self.assert_attention_close(self.make_inputs(dtype=dtype))
+
+    @unittest.skipUnless(mx.metal.is_available(), "Metal is not available")
+    def test_k3_metal_partial_tiles_gqa_masks_and_layouts(self):
+        cases = (
+            (mx.float16, 48, 48, 9, 17, None, False),
+            (mx.bfloat16, 48, 12, 31, 129, "causal", False),
+            (mx.float16, 48, 1, 32, 128, "boolean", False),
+            (mx.bfloat16, 96, 96, 33, 127, "boolean", False),
+            (mx.float16, 96, 12, 65, 129, "causal", True),
+        )
+        for dtype, heads, primary_heads, q_len, k_len, mask, strided in cases:
+            with self.subTest(
+                dtype=dtype,
+                heads=heads,
+                primary_heads=primary_heads,
+                query_length=q_len,
+                key_length=k_len,
+                mask=mask,
+                strided=strided,
+            ):
+                inputs = self.make_k3_inputs(
+                    query_heads=heads,
+                    primary_heads=primary_heads,
+                    query_length=q_len,
+                    key_length=k_len,
+                    dtype=dtype,
+                    noncontiguous=strided,
+                )
+                if mask == "boolean":
+                    mask = mx.arange(k_len)[None, :] <= (
+                        mx.arange(q_len)[:, None] + k_len - q_len
+                    )
+                self.assert_attention_close(
+                    inputs, scale0=0.071, scale1=-0.113, mask=mask
+                )
+
+    @unittest.skipUnless(mx.metal.is_available(), "Metal is not available")
+    def test_k3_metal_allocator_slope_excludes_score_tensor(self):
+        def peak_delta(key_length):
+            inputs = tuple(
+                mx.zeros(shape, dtype=mx.bfloat16)
+                for shape in (
+                    (1, 48, 32, 128),
+                    (1, 48, key_length, 128),
+                    (1, 48, key_length, 128),
+                    (1, 48, 32, 64),
+                    (1, 1, key_length, 64),
+                )
+            )
+            mx.eval(*inputs)
+            mx.synchronize()
+            mx.clear_cache()
+            baseline = mx.get_active_memory()
+            mx.reset_peak_memory()
+            output = mx.fast.factorized_scaled_dot_product_attention(
+                *inputs,
+                scale0=0.0883883476,
+                scale1=0.0883883476,
+                mask="causal",
+            )
+            mx.eval(output)
+            mx.synchronize()
+            return mx.get_peak_memory() - baseline, output.nbytes
+
+        small_peak, small_output = peak_delta(512)
+        large_peak, large_output = peak_delta(4096)
+        allocator_slack = 64 * 1024
+        self.assertLessEqual(small_peak, small_output + allocator_slack)
+        self.assertLessEqual(large_peak, large_output + allocator_slack)
+        self.assertLessEqual(abs(large_peak - small_peak), allocator_slack)
+
+        # A single BF16 [B,H,Q,K] score at K=4096 is already 12 MiB.
+        one_score_bytes = 48 * 32 * 4096 * 2
+        self.assertLess(large_peak, one_score_bytes // 4)
+
+        # Both production EXO chunk policies remove the same 24 GiB score.
+        self.assertEqual(48 * 2048 * 131072 * 2, 24 * 1024**3)
+        self.assertEqual(48 * 256 * 1048576 * 2, 24 * 1024**3)
 
     def test_masks_and_lower_right_causal_alignment(self):
         inputs = self.make_inputs(query_length=5, key_length=9)

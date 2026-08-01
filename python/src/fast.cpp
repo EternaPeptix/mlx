@@ -462,11 +462,9 @@ void init_fast(nb::module_& parent_module) {
 
         ``softmax(scale0 * (q0 @ k0.T) + scale1 * (q1 @ k1.T) + mask) @ v``.
 
-        .. note::
-
-          This initial implementation uses the composite fallback and
-          materializes both score sources. It is a correctness path, not the
-          bounded-memory kernel intended for long-context inference.
+        On Metal, float16 and bfloat16 Kimi K3 prefill geometries use a fused,
+        bounded-memory Steel kernel. Unsupported shapes and training use the
+        composite reference implementation.
 
         Each key source may use its own grouped-query head count. The number of
         heads in both query sources must match, while each key head count must

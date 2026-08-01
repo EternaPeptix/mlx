@@ -97,7 +97,8 @@ set(STEEL_ATTN_HEADERS
     steel/attn/mma.h
     steel/attn/params.h
     steel/attn/transforms.h
-    steel/attn/kernels/steel_attention.h)
+    steel/attn/kernels/steel_attention.h
+    steel/attn/kernels/steel_factorized_attention.h)
 
 set(STEEL_NAX_HEADERS
     steel/defines.h
@@ -157,6 +158,8 @@ if(NOT MLX_METAL_JIT)
   build_kernel(gemv steel/utils.h)
   build_kernel(gemv_masked steel/utils.h)
   build_kernel(steel/attn/kernels/steel_attention ${STEEL_ATTN_HEADERS})
+  build_kernel(steel/attn/kernels/steel_factorized_attention
+               ${STEEL_ATTN_HEADERS})
 
   if(MLX_METAL_VERSION GREATER_EQUAL 400
      AND MACOS_SDK_VERSION VERSION_GREATER_EQUAL 26.2

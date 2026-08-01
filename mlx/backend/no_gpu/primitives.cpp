@@ -42,6 +42,21 @@ bool fast::ScaledDotProductAttention::use_fallback(
   return true;
 }
 
+bool fast::FactorizedScaledDotProductAttention::use_fallback(
+    const array& q0,
+    const array& k0,
+    const array& v,
+    const array& q1,
+    const array& k1,
+    bool has_arr_mask,
+    bool do_causal,
+    bool is_training,
+    Stream s) {
+  return true;
+}
+
+NO_GPU_MULTI(fast::FactorizedScaledDotProductAttention)
+
 bool fast::ScaledDotProductAttentionVJP::use_fallback(
     const array& q,
     Stream s) {
