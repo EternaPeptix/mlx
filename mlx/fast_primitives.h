@@ -260,6 +260,56 @@ class ScaledDotProductAttention : public Custom {
   bool output_logsumexp_;
 };
 
+class FactorizedScaledDotProductAttention : public Custom {
+ public:
+  FactorizedScaledDotProductAttention(
+      Stream stream,
+      std::function<std::vector<array>(std::vector<array>)> fallback,
+      float scale0,
+      float scale1,
+      bool do_causal,
+      bool has_arr_mask)
+      : Custom(stream, std::move(fallback)),
+        scale0_(scale0),
+        scale1_(scale1),
+        do_causal_(do_causal),
+        has_arr_mask_(has_arr_mask) {}
+
+  static bool use_fallback(
+      const array& q0,
+      const array& k0,
+      const array& v,
+      const array& q1,
+      const array& k1,
+      bool has_arr_mask,
+      bool do_causal,
+      bool is_training,
+      Stream s);
+
+  void eval_cpu(const std::vector<array>& inputs, std::vector<array>& outputs)
+      override {
+    throw std::runtime_error("NYI");
+  }
+
+  void eval_gpu(const std::vector<array>& inputs, std::vector<array>& outputs)
+      override;
+
+  bool is_equivalent(const Primitive& other) const override;
+
+  DEFINE_NAME(FactorizedScaledDotProductAttention);
+  DEFINE_INPUT_OUTPUT_SHAPE()
+  auto state() const {
+    return std::make_tuple(
+        nullptr, scale0_, scale1_, do_causal_, has_arr_mask_);
+  }
+
+ private:
+  float scale0_;
+  float scale1_;
+  bool do_causal_;
+  bool has_arr_mask_;
+};
+
 class ScaledDotProductAttentionVJP : public Custom {
  public:
   ScaledDotProductAttentionVJP(
