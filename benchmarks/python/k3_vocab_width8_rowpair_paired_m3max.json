@@ -1,0 +1,1371 @@
+{
+  "aggregate": {
+    "all_output_digests_equal": true,
+    "mean_paired_speedup": 0.9535739227018222,
+    "median_paired_speedup": 0.9585916825504306,
+    "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+    "paired_speedups": [
+      0.9591980273502586,
+      0.9560108570078196,
+      0.9579853377506027,
+      0.9602190344180939,
+      0.909962686644214,
+      0.9181149225866985,
+      0.9720983969445766,
+      1.0066530466436583,
+      0.9666504382891961,
+      0.9847501315148658,
+      0.9087726164939367,
+      0.9424715767779459
+    ],
+    "pairs": 12,
+    "rowpair_median_ms": 4.09728125,
+    "rowpair_wins": 1,
+    "stock_median_ms": 3.91297925
+  },
+  "protocol": {
+    "alternating_process_order": true,
+    "cache_pool_mib": 512,
+    "candidate_flag": "MLX_METAL_K3_AFFINE4_VOCAB_ROWPAIR",
+    "max_banks": 3,
+    "measured_chains_per_process": 15,
+    "pairs": 12,
+    "seed": 81920,
+    "warmup_chains_per_process": 4
+  },
+  "records": [
+    {
+      "pair": 0,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.991333,
+          4.26,
+          3.9184795,
+          4.2162295,
+          4.290854,
+          3.9530205,
+          3.918083,
+          4.3399585,
+          3.8728955,
+          4.1246045,
+          4.0349165,
+          4.3102915,
+          4.5071045,
+          4.0648125,
+          4.2165
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.5071045,
+          "mean_ms": 4.134605533333334,
+          "median_ms": 4.1246045,
+          "minimum_ms": 3.8728955,
+          "p10_ms": 3.918083,
+          "p90_ms": 4.3102915
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.013271,
+          3.869604,
+          4.0838335,
+          3.73975,
+          3.8273335,
+          4.029979,
+          3.9648545,
+          4.075521,
+          3.4610205,
+          3.41475,
+          3.9563125,
+          3.5561455,
+          3.64725,
+          4.1837085,
+          4.023375
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.1837085,
+          "mean_ms": 3.8564472333333333,
+          "median_ms": 3.9563125,
+          "minimum_ms": 3.41475,
+          "p10_ms": 3.4610205,
+          "p90_ms": 4.075521
+        }
+      }
+    },
+    {
+      "pair": 1,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.8483545,
+          3.900521,
+          3.8785,
+          4.2698545,
+          4.0687085,
+          4.188479,
+          4.4609585,
+          4.1565205,
+          4.1243545,
+          3.8297915,
+          4.5587085,
+          4.064146,
+          3.842417,
+          4.7670625,
+          3.8596665
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.7670625,
+          "mean_ms": 4.121202866666667,
+          "median_ms": 4.0687085,
+          "minimum_ms": 3.8297915,
+          "p10_ms": 3.842417,
+          "p90_ms": 4.4609585
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.657125,
+          4.0514375,
+          4.0465,
+          3.8897295,
+          4.0464375,
+          3.722646,
+          3.4158125,
+          3.5758125,
+          3.6053545,
+          4.0625205,
+          4.125,
+          3.8281875,
+          3.984333,
+          3.7715835,
+          4.3219165
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.3219165,
+          "mean_ms": 3.8736264,
+          "median_ms": 3.8897295,
+          "minimum_ms": 3.4158125,
+          "p10_ms": 3.5758125,
+          "p90_ms": 4.0625205
+        }
+      }
+    },
+    {
+      "pair": 2,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.010104,
+          3.9249165,
+          4.0675205,
+          3.8469375,
+          4.38825,
+          4.2480205,
+          4.1504375,
+          3.8643545,
+          4.103875,
+          4.2025835,
+          4.403583,
+          4.4790625,
+          3.953375,
+          3.965104,
+          3.954354
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.4790625,
+          "mean_ms": 4.1041652,
+          "median_ms": 4.0675205,
+          "minimum_ms": 3.8469375,
+          "p10_ms": 3.8643545,
+          "p90_ms": 4.38825
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.443146,
+          3.8395625,
+          3.3290205,
+          4.3239375,
+          4.0475,
+          4.04625,
+          4.1384165,
+          4.151375,
+          4.1819375,
+          3.896625,
+          4.0116455,
+          3.7445835,
+          3.459708,
+          3.695375,
+          3.8154375
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.3239375,
+          "mean_ms": 3.874968,
+          "median_ms": 3.896625,
+          "minimum_ms": 3.3290205,
+          "p10_ms": 3.443146,
+          "p90_ms": 4.151375
+        }
+      }
+    },
+    {
+      "pair": 3,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.9277705,
+          3.757271,
+          4.246229,
+          4.0465625,
+          3.8510205,
+          4.1508545,
+          4.2269795,
+          4.23175,
+          4.1088125,
+          4.1815625,
+          4.0209795,
+          4.1636875,
+          4.4872915,
+          4.2205835,
+          4.1227295
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.4872915,
+          "mean_ms": 4.116272266666667,
+          "median_ms": 4.1508545,
+          "minimum_ms": 3.757271,
+          "p10_ms": 3.8510205,
+          "p90_ms": 4.23175
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.178125,
+          4.2056875,
+          4.0939585,
+          4.1175835,
+          3.5767705,
+          3.7614795,
+          3.346875,
+          3.5281455,
+          3.5465,
+          3.777292,
+          3.9857295,
+          3.849854,
+          4.0213545,
+          4.1935415,
+          4.1252295
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.2056875,
+          "mean_ms": 3.8872084,
+          "median_ms": 3.9857295,
+          "minimum_ms": 3.346875,
+          "p10_ms": 3.5281455,
+          "p90_ms": 4.178125
+        }
+      }
+    },
+    {
+      "pair": 4,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.065583,
+          4.3454375,
+          4.1163545,
+          4.205854,
+          4.063125,
+          4.0035415,
+          3.8661455,
+          4.5392295,
+          4.1093335,
+          4.1157915,
+          3.8617295,
+          4.4861875,
+          4.1592915,
+          4.1453955,
+          4.1385625
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.5392295,
+          "mean_ms": 4.148104133333334,
+          "median_ms": 4.1163545,
+          "minimum_ms": 3.8617295,
+          "p10_ms": 3.8661455,
+          "p90_ms": 4.3454375
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.3604375,
+          3.425729,
+          3.641729,
+          3.7234795,
+          3.869771,
+          4.1409375,
+          4.032625,
+          3.720521,
+          4.1031665,
+          3.6870835,
+          3.907104,
+          4.0055,
+          4.3655,
+          3.745729,
+          3.295729
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.3655,
+          "mean_ms": 3.801669433333333,
+          "median_ms": 3.745729,
+          "minimum_ms": 3.295729,
+          "p10_ms": 3.3604375,
+          "p90_ms": 4.1031665
+        }
+      }
+    },
+    {
+      "pair": 5,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.438854,
+          3.8987705,
+          4.1511875,
+          4.1,
+          3.810146,
+          4.1188335,
+          4.101396,
+          4.5116875,
+          3.8999375,
+          4.591917,
+          3.895208,
+          4.328896,
+          3.8765,
+          4.187375,
+          4.485542
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.591917,
+          "mean_ms": 4.159750033333333,
+          "median_ms": 4.1188335,
+          "minimum_ms": 3.810146,
+          "p10_ms": 3.8765,
+          "p90_ms": 4.485542
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.7815625,
+          4.0273125,
+          4.060125,
+          3.7005625,
+          3.753604,
+          3.94525,
+          3.3514795,
+          3.499375,
+          3.4390415,
+          3.7216455,
+          3.6955625,
+          4.1325835,
+          4.0638335,
+          4.2871875,
+          4.131854
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.2871875,
+          "mean_ms": 3.8393986,
+          "median_ms": 3.7815625,
+          "minimum_ms": 3.3514795,
+          "p10_ms": 3.4390415,
+          "p90_ms": 4.131854
+        }
+      }
+    },
+    {
+      "pair": 6,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.927646,
+          3.7898335,
+          4.0389375,
+          4.1226455,
+          3.972771,
+          4.069354,
+          4.5914585,
+          3.94175,
+          3.979792,
+          3.9579585,
+          4.1585,
+          4.2089375,
+          4.4604795,
+          4.112167,
+          4.129854
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.5914585,
+          "mean_ms": 4.0974723,
+          "median_ms": 4.069354,
+          "minimum_ms": 3.7898335,
+          "p10_ms": 3.927646,
+          "p90_ms": 4.2089375
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.1933955,
+          4.10775,
+          4.127875,
+          4.1608125,
+          4.192229,
+          4.069125,
+          3.725396,
+          3.773792,
+          3.9558125,
+          3.43475,
+          3.5140415,
+          3.446646,
+          3.7315625,
+          3.6532915,
+          4.108854
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.1933955,
+          "mean_ms": 3.8796888666666667,
+          "median_ms": 3.9558125,
+          "minimum_ms": 3.43475,
+          "p10_ms": 3.446646,
+          "p90_ms": 4.1608125
+        }
+      }
+    },
+    {
+      "pair": 7,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.898833,
+          3.889896,
+          4.3424375,
+          4.0313335,
+          4.064604,
+          3.836771,
+          4.174625,
+          4.3328545,
+          4.547896,
+          3.8642085,
+          3.801104,
+          4.2564375,
+          4.2006045,
+          4.0182915,
+          4.125979
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.547896,
+          "mean_ms": 4.0923917,
+          "median_ms": 4.064604,
+          "minimum_ms": 3.801104,
+          "p10_ms": 3.836771,
+          "p90_ms": 4.3328545
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.16375,
+          3.7962915,
+          4.432729,
+          4.1573125,
+          4.1865625,
+          3.964458,
+          4.3708125,
+          4.091646,
+          4.382042,
+          3.6249585,
+          4.3940205,
+          3.578625,
+          3.9517085,
+          3.3969165,
+          3.5354165
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.432729,
+          "mean_ms": 4.001816633333333,
+          "median_ms": 4.091646,
+          "minimum_ms": 3.3969165,
+          "p10_ms": 3.5354165,
+          "p90_ms": 4.382042
+        }
+      }
+    },
+    {
+      "pair": 8,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.7750835,
+          4.092604,
+          4.85,
+          4.5032705,
+          3.9639375,
+          3.982729,
+          3.8041875,
+          4.064896,
+          4.5866875,
+          3.883625,
+          4.400104,
+          3.8017085,
+          4.1169375,
+          3.7574375,
+          4.7147295
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.85,
+          "mean_ms": 4.153195833333333,
+          "median_ms": 4.064896,
+          "minimum_ms": 3.7574375,
+          "p10_ms": 3.7750835,
+          "p90_ms": 4.5866875
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.026958,
+          4.0940625,
+          4.194625,
+          3.6520415,
+          3.9293335,
+          4.021146,
+          3.8818125,
+          4.1445835,
+          3.450583,
+          3.4002085,
+          3.326896,
+          3.557104,
+          3.749917,
+          4.1856665,
+          3.9417915
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.194625,
+          "mean_ms": 3.837115266666667,
+          "median_ms": 3.9293335,
+          "minimum_ms": 3.326896,
+          "p10_ms": 3.4002085,
+          "p90_ms": 4.1445835
+        }
+      }
+    },
+    {
+      "pair": 9,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.0562915,
+          4.0982705,
+          4.3179375,
+          4.017854,
+          3.832792,
+          4.020375,
+          4.2591875,
+          4.4400625,
+          4.098396,
+          4.1230415,
+          4.2261665,
+          4.0609585,
+          4.1370205,
+          3.894917,
+          4.3034165
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.4400625,
+          "mean_ms": 4.125779133333333,
+          "median_ms": 4.098396,
+          "minimum_ms": 3.832792,
+          "p10_ms": 3.894917,
+          "p90_ms": 4.3034165
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.771167,
+          4.0673125,
+          4.035896,
+          4.1664375,
+          3.7244585,
+          3.312396,
+          3.4149165,
+          3.3573125,
+          4.121604,
+          4.058,
+          4.097875,
+          3.980354,
+          3.65975,
+          4.212042,
+          4.1618125
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.212042,
+          "mean_ms": 3.8760889333333335,
+          "median_ms": 4.035896,
+          "minimum_ms": 3.312396,
+          "p10_ms": 3.3573125,
+          "p90_ms": 4.1618125
+        }
+      }
+    },
+    {
+      "pair": 10,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.257896,
+          3.86325,
+          4.045917,
+          4.332375,
+          4.0066455,
+          3.908229,
+          4.5489585,
+          4.196146,
+          3.943646,
+          4.192479,
+          5.159646,
+          3.63375,
+          3.8708955,
+          4.136417,
+          4.228458
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 5.159646,
+          "mean_ms": 4.154980566666667,
+          "median_ms": 4.136417,
+          "minimum_ms": 3.63375,
+          "p10_ms": 3.86325,
+          "p90_ms": 4.332375
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          3.613646,
+          4.369146,
+          4.1254585,
+          4.194104,
+          3.8099165,
+          3.986646,
+          3.723854,
+          3.3092295,
+          3.3483125,
+          3.6390625,
+          3.6239585,
+          4.1193955,
+          3.7590625,
+          3.749958,
+          3.8173335
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.369146,
+          "mean_ms": 3.8126055666666665,
+          "median_ms": 3.7590625,
+          "minimum_ms": 3.3092295,
+          "p10_ms": 3.3483125,
+          "p90_ms": 4.1254585
+        }
+      }
+    },
+    {
+      "pair": 11,
+      "rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.4804165,
+          4.039083,
+          4.0961665,
+          4.18275,
+          4.1152085,
+          3.9903335,
+          3.754417,
+          4.3533125,
+          4.4783335,
+          4.0587295,
+          4.2465415,
+          4.0291455,
+          3.7685415,
+          4.0898335,
+          4.5779375
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.5779375,
+          "mean_ms": 4.150716666666667,
+          "median_ms": 4.0961665,
+          "minimum_ms": 3.754417,
+          "p10_ms": 3.7685415,
+          "p90_ms": 4.4783335
+        }
+      },
+      "stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 4,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_width": 81920,
+          "width": 8
+        },
+        "output_sha256": "8dcadff0c99f8ab8a01ce8e4ef8ab4bd3d184567f1b0035798e845422232152c",
+        "protocol": {
+          "bank_count": 2,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 330301440,
+          "seed": 81920,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 660602880
+        },
+        "samples_ms_per_head": [
+          4.125875,
+          3.8813955,
+          3.8072295,
+          3.2973125,
+          3.3030835,
+          3.399042,
+          3.6685415,
+          4.178771,
+          4.0782295,
+          4.1911665,
+          4.049333,
+          3.6145625,
+          3.946875,
+          3.8605205,
+          3.4791875
+        ],
+        "schema": "k3-vocab-width8/v1",
+        "timing": {
+          "maximum_ms": 4.1911665,
+          "mean_ms": 3.792075,
+          "median_ms": 3.8605205,
+          "minimum_ms": 3.2973125,
+          "p10_ms": 3.3030835,
+          "p90_ms": 4.125875
+        }
+      }
+    }
+  ],
+  "schema": "k3-vocab-width8-paired/v1"
+}

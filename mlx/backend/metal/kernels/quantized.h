@@ -821,6 +821,116 @@ METAL_FUNC void qmv_fast_impl(
   }
 }
 
+// Small-M QMV tile that reuses each quantized weight value across a fixed
+// number of input rows.  The per-output FP32 reduction order is identical to
+// qmv_fast_impl: lanes own the same K values, qdot visits the same blocks, and
+// simd_sum performs the same final reduction.  Only the independent M rows
+// are colocated in one threadgroup.
+template <typename T, int group_size, int bits, int rows_per_threadgroup>
+METAL_FUNC void qmv_rowtile_impl(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    const constant int& M,
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int packs_per_thread = bits == 2 ? 1 : 2;
+  constexpr int num_simdgroups = 2;
+  constexpr int results_per_simdgroup = 4;
+  constexpr int pack_factor = get_pack_factor<bits, 32>();
+  constexpr int bytes_per_pack = get_bytes_per_pack<bits, 32>();
+  constexpr int values_per_thread = pack_factor * packs_per_thread;
+  constexpr int block_size = values_per_thread * SIMD_SIZE;
+  constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+  const device uint8_t* ws = (const device uint8_t*)w;
+  typedef float U;
+
+  thread U x_thread[rows_per_threadgroup][values_per_thread];
+  thread U result[rows_per_threadgroup][results_per_simdgroup];
+  for (int m = 0; m < rows_per_threadgroup; ++m) {
+    for (int row = 0; row < results_per_simdgroup; ++row) {
+      result[m][row] = 0.0f;
+    }
+  }
+
+  const int first_m = tid.x * rows_per_threadgroup;
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+  const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) +
+      simd_gid * results_per_simdgroup;
+
+  ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += first_m * in_vec_size + simd_lid * values_per_thread;
+  y += first_m * out_vec_size + out_row;
+
+  for (int k = 0; k < in_vec_size; k += block_size) {
+    U sums[rows_per_threadgroup];
+    for (int m = 0; m < rows_per_threadgroup; ++m) {
+      if (first_m + m < M) {
+        sums[m] = load_vector<T, U, values_per_thread, bits>(
+            x + m * in_vec_size, x_thread[m]);
+      }
+    }
+
+    for (int row = 0; row < results_per_simdgroup; ++row) {
+      auto wl = (const device uint8_t*)(ws + row * in_vec_size_w);
+      const device T* sl = scales + row * in_vec_size_g;
+      const device T* bl = biases + row * in_vec_size_g;
+      U s = sl[0];
+      U b = bl[0];
+      if (bits == 8) {
+        // Make cross-row reuse explicit.  Calling qdot independently for each
+        // M row leaves the compiler free to issue the same device loads more
+        // than once; this fixed-size register tile reads every byte once.
+        U w_thread[values_per_thread];
+        for (int i = 0; i < values_per_thread; ++i) {
+          w_thread[i] = wl[i];
+        }
+        for (int m = 0; m < rows_per_threadgroup; ++m) {
+          if (first_m + m < M) {
+            U accum = 0.0f;
+            for (int i = 0; i < values_per_thread; ++i) {
+              accum += x_thread[m][i] * w_thread[i];
+            }
+            result[m][row] += s * accum + sums[m] * b;
+          }
+        }
+      } else {
+        for (int m = 0; m < rows_per_threadgroup; ++m) {
+          if (first_m + m < M) {
+            result[m][row] += qdot<U, values_per_thread, bits>(
+                wl, x_thread[m], s, b, sums[m]);
+          }
+        }
+      }
+    }
+
+    ws += block_size * bytes_per_pack / pack_factor;
+    scales += block_size / group_size;
+    biases += block_size / group_size;
+    x += block_size;
+  }
+
+  for (int m = 0; m < rows_per_threadgroup; ++m) {
+    if (first_m + m < M) {
+      for (int row = 0; row < results_per_simdgroup; ++row) {
+        result[m][row] = simd_sum(result[m][row]);
+        if (simd_lid == 0) {
+          y[m * out_vec_size + row] = static_cast<T>(result[m][row]);
+        }
+      }
+    }
+  }
+}
+
 template <typename T, int group_size, int bits>
 METAL_FUNC void qmv_impl(
     const device uint32_t* w,
@@ -1651,6 +1761,33 @@ template <
       y,
       in_vec_size,
       out_vec_size,
+      tid,
+      simd_gid,
+      simd_lid);
+}
+
+template <typename T, int group_size, int bits, int rows_per_threadgroup>
+[[kernel]] void affine_qmv_rowtile(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    const constant int& M [[buffer(7)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  qmv_rowtile_impl<T, group_size, bits, rows_per_threadgroup>(
+      w,
+      scales,
+      biases,
+      x,
+      y,
+      in_vec_size,
+      out_vec_size,
+      M,
       tid,
       simd_gid,
       simd_lid);
