@@ -409,6 +409,55 @@ void init_fast(nb::module_& parent_module) {
       )pbdoc");
 
   m.def(
+      "segmented_scaled_dot_product_attention",
+      &mx::fast::segmented_scaled_dot_product_attention,
+      "q"_a,
+      "k0"_a,
+      "v0"_a,
+      "k1"_a,
+      "v1"_a,
+      nb::kw_only(),
+      "scale"_a,
+      "stream"_a = nb::none(),
+      nb::sig(
+          "def segmented_scaled_dot_product_attention(q: array, k0: array, v0: array, k1: array, v1: array, *, scale: float, stream: Union[None, Stream, Device] = None) -> array"),
+      R"pbdoc(
+        Scaled dot-product attention over two disjoint key/value banks.
+
+        This computes
+
+        ``softmax(scale * q @ concat(k0, k1).T) @ concat(v0, v1)``
+
+        without concatenating the key or value arrays. Each bank may have a
+        different sequence length and grouped-query head count. Within each
+        bank, keys and values must have matching head and sequence dimensions;
+        both value banks must have the same feature dimension.
+
+        The input layouts are ``q: [B, N_q, T_q, D]``,
+        ``ki: [B, N_kvi, T_i, D]`` and
+        ``vi: [B, N_kvi, T_i, D_v]``. The return shape is
+        ``[B, N_q, T_q, D_v]``.
+
+        The current implementation is a portable composite fallback. It avoids
+        key/value concatenation but still materializes one score tensor per
+        bank. A bounded-memory Metal specialization is planned separately.
+      )pbdoc");
+
+  m.def(
+      "segmented_scaled_dot_product_attention_capabilities",
+      []() { return nb::make_tuple("composite_v1"); },
+      nb::sig(
+          "def segmented_scaled_dot_product_attention_capabilities() -> tuple[str, ...]"),
+      R"pbdoc(
+        Return implementation capability tokens for segmented attention.
+
+        ``"composite_v1"`` guarantees exact two-bank softmax semantics but
+        may materialize score and probability tensors. Callers that require a
+        bounded-memory production path must fail closed unless
+        ``"bounded_memory_metal_v1"`` is present.
+      )pbdoc");
+
+  m.def(
       "metal_kernel",
       [](const std::string& name,
          const std::vector<std::string>& input_names,

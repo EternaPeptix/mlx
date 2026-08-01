@@ -1082,6 +1082,143 @@ array factorized_scaled_dot_product_attention(
   return fallback(std::move(inputs))[0];
 }
 
+array segmented_scaled_dot_product_attention(
+    const array& queries,
+    const array& keys0,
+    const array& values0,
+    const array& keys1,
+    const array& values1,
+    const float scale,
+    StreamOrDevice s_ /* = {} */) {
+  constexpr auto op = "[segmented_scaled_dot_product_attention]";
+  for (const auto& tensor : {queries, keys0, values0, keys1, values1}) {
+    if (tensor.ndim() != 4) {
+      std::ostringstream msg;
+      msg << op << " input with shape " << tensor.shape()
+          << " expected to be rank 4";
+      throw std::invalid_argument(msg.str());
+    }
+  }
+
+  const auto batch = queries.shape(0);
+  for (const auto& tensor : {keys0, values0, keys1, values1}) {
+    if (tensor.shape(0) != batch) {
+      std::ostringstream msg;
+      msg << op << " mismatching batch dimension for input with shape "
+          << tensor.shape();
+      throw std::invalid_argument(msg.str());
+    }
+  }
+
+  const auto n_q_heads = queries.shape(-3);
+  const auto query_length = queries.shape(-2);
+  const auto query_dim = queries.shape(-1);
+  if (n_q_heads == 0 || query_length == 0 || query_dim == 0) {
+    std::ostringstream msg;
+    msg << op << " query head, sequence and feature dimensions must be "
+        << "positive; got " << queries.shape();
+    throw std::invalid_argument(msg.str());
+  }
+
+  auto validate_bank =
+      [&](const array& keys, const array& values, const char* bank) {
+        const auto n_kv_heads = keys.shape(-3);
+        const auto key_length = keys.shape(-2);
+        if (n_kv_heads == 0 || key_length == 0 || keys.shape(-1) == 0 ||
+            values.shape(-1) == 0) {
+          std::ostringstream msg;
+          msg << op << " " << bank
+              << " key/value head, sequence and feature dimensions must be "
+              << "positive; got " << keys.shape() << " and " << values.shape();
+          throw std::invalid_argument(msg.str());
+        }
+        if (keys.shape(-3) != values.shape(-3) ||
+            keys.shape(-2) != values.shape(-2)) {
+          std::ostringstream msg;
+          msg << op << " " << bank
+              << " keys and values must match in head and sequence dimensions; "
+              << "got " << keys.shape() << " and " << values.shape();
+          throw std::invalid_argument(msg.str());
+        }
+        if (query_dim != keys.shape(-1)) {
+          std::ostringstream msg;
+          msg << op << " query and " << bank
+              << " keys must have the same feature dimension; got "
+              << queries.shape() << " and " << keys.shape();
+          throw std::invalid_argument(msg.str());
+        }
+        if (n_q_heads % n_kv_heads != 0) {
+          std::ostringstream msg;
+          msg << op << " query heads must be divisible by " << bank
+              << " key/value heads; got " << n_q_heads << " and " << n_kv_heads;
+          throw std::invalid_argument(msg.str());
+        }
+      };
+  validate_bank(keys0, values0, "bank 0");
+  validate_bank(keys1, values1, "bank 1");
+  if (values0.shape(-1) != values1.shape(-1)) {
+    std::ostringstream msg;
+    msg << op << " both value banks must have the same feature dimension; got "
+        << values0.shape() << " and " << values1.shape();
+    throw std::invalid_argument(msg.str());
+  }
+
+  auto final_type =
+      result_type(std::vector<array>{queries, keys0, values0, keys1, values1});
+  if (!issubdtype(final_type, floating)) {
+    std::ostringstream msg;
+    msg << op << " received unsupported type " << final_type;
+    throw std::invalid_argument(msg.str());
+  }
+
+  auto s = to_stream(s_);
+  auto q = astype(queries, final_type, s);
+  auto k0 = astype(keys0, final_type, s);
+  auto v0 = astype(values0, final_type, s);
+  auto k1 = astype(keys1, final_type, s);
+  auto v1 = astype(values1, final_type, s);
+
+  // Normalize each bank independently, then combine the two normalized
+  // numerators with their exact partition functions. This is algebraically
+  // identical to concatenating the banks before softmax, but never constructs
+  // concatenated K or V arrays. Scores are float32 for precise softmax.
+  auto bank_attention =
+      [scale, n_q_heads, s](
+          const array& query, const array& keys, const array& values) {
+        const int n_kv_heads = keys.shape(-3);
+        const int n_repeats = n_q_heads / n_kv_heads;
+        auto q_bank = multiply(array(scale, query.dtype()), query, s);
+        auto k_bank = keys;
+        auto v_bank = values;
+        if (n_repeats > 1) {
+          q_bank = unflatten(q_bank, 1, {n_kv_heads, n_repeats}, s);
+          k_bank = expand_dims(k_bank, 2, s);
+          v_bank = expand_dims(v_bank, 2, s);
+        }
+
+        auto scores = matmul(q_bank, swapaxes(k_bank, -1, -2, s), s);
+        scores = astype(scores, float32, s);
+        auto log_partition = logsumexp(scores, -1, true, s);
+        auto probabilities = exp(subtract(scores, log_partition, s), s);
+        auto output = matmul(probabilities, astype(v_bank, float32, s), s);
+
+        if (n_repeats > 1) {
+          output = flatten(output, 1, 2, s);
+          log_partition = flatten(log_partition, 1, 2, s);
+        }
+        return std::pair<array, array>{output, log_partition};
+      };
+
+  auto [output0, log_partition0] = bank_attention(q, k0, v0);
+  auto [output1, log_partition1] = bank_attention(q, k1, v1);
+  auto log_partition = logaddexp(log_partition0, log_partition1, s);
+  auto weight0 = exp(subtract(log_partition0, log_partition, s), s);
+  auto weight1 = exp(subtract(log_partition1, log_partition, s), s);
+  auto output =
+      add(multiply(weight0, output0, s), multiply(weight1, output1, s), s);
+  return astype(output, final_type, s);
+}
+
 std::vector<array> ScaledDotProductAttention::vjp(
     const std::vector<array>& primals,
     const std::vector<array>& cotangents,
