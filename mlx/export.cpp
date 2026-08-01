@@ -447,6 +447,7 @@ struct PrimitiveFactory {
       SERIALIZE_PRIMITIVE(RoPE),
       SERIALIZE_PRIMITIVE(ScaledDotProductAttention),
       SERIALIZE_PRIMITIVE(FactorizedScaledDotProductAttention),
+      SERIALIZE_PRIMITIVE(SegmentedScaledDotProductAttention),
       SERIALIZE_PRIMITIVE(CustomKernel)};
   std::unordered_map<std::string, std::string> name_remap;
   std::unordered_map<int, Stream> stream_map;

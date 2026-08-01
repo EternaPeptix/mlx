@@ -1,5 +1,7 @@
 # Copyright © 2026 Apple Inc.
 
+import os
+import tempfile
 import unittest
 
 import mlx.core as mx
@@ -157,6 +159,63 @@ class TestFastSegmentedSDPA(mlx_tests.MLXTestCase):
         self.assertTrue(
             mx.allclose(vmapped, expected_vmapped, rtol=0.03, atol=0.03).item()
         )
+
+    def test_k3_shapeless_compile_does_not_reuse_static_batch_geometry(self):
+        inputs = self.make_inputs(
+            batch=1,
+            query_heads=64,
+            heads0=16,
+            heads1=16,
+            query_length=7,
+            length0=33,
+            length1=7,
+            head_dim=64,
+            value_dim=64,
+            dtype=mx.bfloat16,
+        )
+
+        def segmented(*args):
+            return mx.fast.segmented_scaled_dot_product_attention(*args, scale=0.125)
+
+        compiled = mx.compile(segmented, shapeless=True)
+        batch1_output = compiled(*inputs)
+        batch2_inputs = tuple(mx.concatenate((x, x * 0.5), axis=0) for x in inputs)
+        batch2_output = compiled(*batch2_inputs)
+        batch1_expected = segmented_attention_reference(*inputs, scale=0.125)
+        batch2_expected = segmented_attention_reference(*batch2_inputs, scale=0.125)
+        mx.eval(batch1_output, batch2_output, batch1_expected, batch2_expected)
+        self.assertTrue(
+            mx.allclose(batch1_output, batch1_expected, rtol=0.03, atol=0.03).item()
+        )
+        self.assertTrue(
+            mx.allclose(batch2_output, batch2_expected, rtol=0.03, atol=0.03).item()
+        )
+
+    def test_k3_export_import_round_trip(self):
+        inputs = self.make_inputs(
+            batch=1,
+            query_heads=64,
+            heads0=16,
+            heads1=16,
+            query_length=7,
+            length0=33,
+            length1=7,
+            head_dim=64,
+            value_dim=64,
+            dtype=mx.bfloat16,
+        )
+
+        def segmented(*args):
+            return mx.fast.segmented_scaled_dot_product_attention(*args, scale=0.125)
+
+        expected = segmented(*inputs)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "segmented_sdpa.mlxfn")
+            mx.export_function(path, segmented, *inputs)
+            imported = mx.import_function(path)
+            (output,) = imported(*inputs)
+            mx.eval(expected, output)
+            self.assertTrue(mx.allclose(output, expected, rtol=0.03, atol=0.03).item())
 
     def test_k3_training_uses_composite_fallback(self):
         inputs = self.make_inputs(

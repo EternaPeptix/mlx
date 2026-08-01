@@ -1,4 +1,5 @@
 // Copyright © 2024 Apple Inc.
+#include <algorithm>
 #include <sstream>
 
 #include "mlx/backend/common/compiled.h"
@@ -956,6 +957,28 @@ void SegmentedScaledDotProductAttention::eval_gpu(
     std::vector<array>& outputs) {
   auto& s = stream();
   auto& d = metal::device(s.device);
+
+  // Dynamic traces use the composite fallback, but retain an execution-time
+  // guard so stale or externally reconstructed graphs cannot launch the
+  // fixed-geometry kernel with incompatible runtime inputs.
+  if (inputs.size() != 5 ||
+      std::any_of(
+          inputs.begin(),
+          inputs.end(),
+          [](const array& input) { return input.ndim() != 4; }) ||
+      use_fallback(
+          inputs[0],
+          inputs[1],
+          inputs[2],
+          inputs[3],
+          inputs[4],
+          scale_,
+          false,
+          s)) {
+    throw std::invalid_argument(
+        "[segmented_scaled_dot_product_attention] Runtime inputs do not "
+        "satisfy the bounded-memory Metal kernel contract.");
+  }
 
   std::vector<array> copies;
   copies.reserve(inputs.size());

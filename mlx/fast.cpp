@@ -1225,7 +1225,14 @@ array segmented_scaled_dot_product_attention(
 
   std::vector<array> inputs = {q, k0, v0, k1, v1};
   const bool is_training = detail::in_grad_tracing();
-  if (!SegmentedScaledDotProductAttention::use_fallback(
+  // The bounded-memory Metal kernel specializes batch, head, query/noise
+  // length, feature, scale, and context-bound geometry. Shapeless compiled
+  // graphs are reused for any dimensions with the same rank and dtype, so
+  // tracing that primitive would allow unsupported runtime geometry to reuse
+  // its hard-coded dispatch. Trace the shape-generic composite instead.
+  const bool is_dynamic = detail::in_dynamic_tracing();
+  if (!is_dynamic &&
+      !SegmentedScaledDotProductAttention::use_fallback(
           q, k0, v0, k1, v1, scale, is_training, s)) {
     Shape out_shape{q.shape(0), q.shape(1), q.shape(2), v0.shape(-1)};
     auto primitive = std::make_shared<SegmentedScaledDotProductAttention>(
