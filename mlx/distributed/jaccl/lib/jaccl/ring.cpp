@@ -1,7 +1,11 @@
 // Copyright © 2026 Apple Inc.
 
-#include "jaccl/ring.h"
+#include <cstdlib>
+
+#include "jaccl/group.h"
 #include "jaccl/reduction_ops.h"
+#include "jaccl/ring.h"
+#include "jaccl/tp2_hybrid_policy.h"
 #include "jaccl/types.h"
 
 namespace jaccl {
@@ -26,6 +30,8 @@ RingGroup::RingGroup(
     throw std::runtime_error(msg.str());
   }
 
+  configure_tp2_hybrid(left_devices, right_devices);
+
   // Initialize all the connections and allocate buffers
   initialize();
 
@@ -35,6 +41,54 @@ RingGroup::RingGroup(
   // Create the ring implementation object
   ring_ = RingImpl(
       rank_, size_, left_, right_, send_buffers_, recv_buffers_, &pool_);
+  if (tp2_hybrid_enabled_) {
+    mesh_ = MeshImpl(rank_, size_, mesh_connections_, mesh_buffers_);
+  }
+}
+
+void RingGroup::configure_tp2_hybrid(
+    const std::vector<std::string>& left_devices,
+    const std::vector<std::string>& right_devices) {
+  int request = parse_tp2_hybrid_request(std::getenv("MLX_JACCL_TP2_HYBRID"));
+  auto requests = side_channel_.all_gather(request);
+  if (!tp2_hybrid_requests_agree(requests) || requests.front() < 0) {
+    throw std::runtime_error(
+        "[jaccl] MLX_JACCL_TP2_HYBRID must be identically 0 or 1 on every "
+        "rank");
+  }
+  if (requests.front() == 0) {
+    return;
+  }
+
+  int supported = size_ == 2 && !left_devices.empty() && !right_devices.empty();
+  auto support = side_channel_.all_gather(supported);
+  if (!tp2_hybrid_requests_agree(support) || support.front() != 1) {
+    throw std::runtime_error(
+        "[jaccl] MLX_JACCL_TP2_HYBRID requires exactly two ranks with at "
+        "least one ring connection per direction");
+  }
+
+  // Use a dedicated QP on the first rail for the stock mesh algorithm. Rank 0
+  // uses its right device and rank 1 its left device so the endpoints follow
+  // the same pairing as the ring's right-to-left connection.
+  std::vector<std::string> mesh_devices(size_);
+  int peer = 1 - rank_;
+  mesh_devices[peer] =
+      rank_ == 0 ? right_devices.front() : left_devices.front();
+  mesh_connections_ = create_connections(mesh_devices);
+
+  int connection_ready =
+      mesh_connections_.size() == static_cast<size_t>(size_) &&
+      mesh_connections_[peer].ctx != nullptr;
+  auto connections_ready = side_channel_.all_gather(connection_ready);
+  if (!tp2_hybrid_requests_agree(connections_ready) ||
+      connections_ready.front() != 1) {
+    throw std::runtime_error(
+        "[jaccl] MLX_JACCL_TP2_HYBRID could not open its dedicated mesh "
+        "device on every rank");
+  }
+
+  tp2_hybrid_enabled_ = true;
 }
 
 void RingGroup::initialize() {
@@ -49,6 +103,16 @@ void RingGroup::initialize() {
     conn.create_completion_queue(MAX_SEND_WR + MAX_RECV_WR);
     conn.create_queue_pair();
   }
+  if (tp2_hybrid_enabled_) {
+    for (auto& conn : mesh_connections_) {
+      if (conn.ctx == nullptr) {
+        continue;
+      }
+      conn.allocate_protection_domain();
+      conn.create_completion_queue(MAX_SEND_WR + MAX_RECV_WR);
+      conn.create_queue_pair();
+    }
+  }
 
   // Allocate the buffers
   allocate_buffers();
@@ -59,6 +123,13 @@ void RingGroup::initialize() {
   }
   for (auto& conn : right_) {
     conn.queue_pair_init();
+  }
+  if (tp2_hybrid_enabled_) {
+    for (int peer = 0; peer < size_; peer++) {
+      if (peer != rank_) {
+        mesh_connections_[peer].queue_pair_init();
+      }
+    }
   }
 
   // Gather the information to be exchanged, this also serves as a barrier
@@ -88,12 +159,24 @@ void RingGroup::initialize() {
     right_[i].queue_pair_rtr(peer_info);
     right_[i].queue_pair_rts();
   }
+
+  if (tp2_hybrid_enabled_) {
+    std::vector<Destination> mesh_info;
+    for (auto& conn : mesh_connections_) {
+      mesh_info.emplace_back(conn.info());
+    }
+    auto all_mesh_infos = side_channel_.all_gather(mesh_info);
+    int peer = 1 - rank_;
+    mesh_connections_[peer].queue_pair_rtr(all_mesh_infos[peer][rank_]);
+    mesh_connections_[peer].queue_pair_rts();
+  }
 }
 
 void RingGroup::allocate_buffers() {
   // Deregister any buffers and free the memory
   send_buffers_.clear();
   recv_buffers_.clear();
+  mesh_buffers_.clear();
 
   // Allocate the memory
   for (int k = 0; k < BUFFER_SIZES; k++) {
@@ -101,6 +184,16 @@ void RingGroup::allocate_buffers() {
       for (int j = 0; j < n_conns_ * 2; j++) {
         send_buffers_.emplace_back(FRAME_SIZE * (1 << k));
         recv_buffers_.emplace_back(FRAME_SIZE * (1 << k));
+      }
+    }
+  }
+
+  if (tp2_hybrid_enabled_) {
+    for (int k = 0; k < BUFFER_SIZES; k++) {
+      for (int i = 0; i < NUM_BUFFERS; i++) {
+        for (int peer = 0; peer < size_; peer++) {
+          mesh_buffers_.emplace_back(FRAME_SIZE * (1 << k));
+        }
       }
     }
   }
@@ -121,6 +214,27 @@ void RingGroup::allocate_buffers() {
               .register_to_protection_domain(right_[wire].protection_domain);
           recv_buffers_[k * NUM_BUFFERS * n_conns_ * 2 + i * n_conns_ * 2 + j]
               .register_to_protection_domain(left_[wire].protection_domain);
+        }
+      }
+    }
+  }
+
+  if (tp2_hybrid_enabled_) {
+    for (int k = 0; k < BUFFER_SIZES; k++) {
+      for (int i = 0; i < NUM_BUFFERS; i++) {
+        for (int peer = 0; peer < size_; peer++) {
+          auto& buffer =
+              mesh_buffers_[k * NUM_BUFFERS * size_ + i * size_ + peer];
+          if (peer == rank_) {
+            for (auto& conn : mesh_connections_) {
+              if (conn.ctx != nullptr) {
+                buffer.register_to_protection_domain(conn.protection_domain);
+              }
+            }
+          } else {
+            buffer.register_to_protection_domain(
+                mesh_connections_[peer].protection_domain);
+          }
         }
       }
     }
@@ -217,6 +331,10 @@ void RingGroup::all_reduce(
   auto in_ptr = static_cast<const T*>(input);
   auto out_ptr = static_cast<T*>(output);
   int64_t count = n_bytes / sizeof(T);
+  if (tp2_hybrid_uses_mesh(tp2_hybrid_enabled_, n_bytes)) {
+    mesh_.all_reduce(in_ptr, out_ptr, count, reduce_op);
+    return;
+  }
 
   if (n_bytes <= 32768 || count < size_ * 2 * n_conns_) {
     ring_.all_reduce<1, T, ReduceOp>(in_ptr, out_ptr, count, 1, reduce_op);

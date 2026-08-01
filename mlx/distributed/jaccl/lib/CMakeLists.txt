@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.24)
 project(jaccl LANGUAGES CXX)
 
+option(JACCL_BUILD_TESTS "Build JACCL unit tests" OFF)
+
 # Default to Release when built standalone. Without this CMake uses an empty
 # build type (-O0) which severely impacts the reduction / memcpy hot paths.
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
@@ -59,6 +61,20 @@ target_include_directories(
   jaccl PRIVATE $<BUILD_INTERFACE:${json_SOURCE_DIR}/single_include/nlohmann>)
 
 target_compile_features(jaccl PUBLIC cxx_std_20)
+
+if(JACCL_BUILD_TESTS)
+  enable_testing()
+  add_executable(
+    jaccl_tp2_hybrid_policy_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/tp2_hybrid_policy_test.cpp)
+  target_include_directories(
+    jaccl_tp2_hybrid_policy_test
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_compile_features(jaccl_tp2_hybrid_policy_test PRIVATE cxx_std_20)
+  add_test(
+    NAME jaccl_tp2_hybrid_policy_test
+    COMMAND jaccl_tp2_hybrid_policy_test)
+endif()
 
 # Install targets
 install(

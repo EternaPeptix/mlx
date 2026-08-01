@@ -79,6 +79,8 @@ bool is_available();
  *     JSON file
  *   - JACCL_COORDINATOR / MLX_JACCL_COORDINATOR: IP:port of the coordinator
  *   - JACCL_RING / MLX_JACCL_RING: If set, prefer ring topology
+ *   - MLX_JACCL_TP2_HYBRID: 0 or 1; use mesh below 1 MiB and striped ring at
+ *     or above 1 MiB for two-rank ring all-reduces. Must match on both ranks.
  *
  * Args:
  *   strict: If true, throw on failure. If false, return nullptr.

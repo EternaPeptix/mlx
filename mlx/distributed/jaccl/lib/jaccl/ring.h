@@ -3,6 +3,7 @@
 #pragma once
 
 #include "jaccl/group.h"
+#include "jaccl/mesh_impl.h"
 #include "jaccl/rdma.h"
 #include "jaccl/ring_impl.h"
 
@@ -80,6 +81,13 @@ class RingGroup : public Group {
    */
   void allocate_buffers();
 
+  /**
+   * Configure the opt-in TP2 hybrid mode consistently across all ranks.
+   */
+  void configure_tp2_hybrid(
+      const std::vector<std::string>& left_devices,
+      const std::vector<std::string>& right_devices);
+
   int rank_;
   int size_;
   int n_conns_;
@@ -88,6 +96,10 @@ class RingGroup : public Group {
   std::vector<Connection> right_;
   std::vector<SharedBuffer> send_buffers_;
   std::vector<SharedBuffer> recv_buffers_;
+  bool tp2_hybrid_enabled_{false};
+  std::vector<Connection> mesh_connections_;
+  std::vector<SharedBuffer> mesh_buffers_;
+  MeshImpl mesh_;
   // Declared before ring_ so it outlives the RingImpl that points at it.
   ThreadPool pool_;
   RingImpl ring_;

@@ -76,6 +76,9 @@ cmake ..
 make
 ```
 
+Pass `-DJACCL_BUILD_TESTS=ON` to CMake and run `ctest` from the build directory
+to build and run the focused policy tests.
+
 You can also include it in your own project via CMake:
 
 ```
@@ -102,6 +105,11 @@ variables:
   (rank 0 listener)
 - **JACCL_RING** / **MLX_JACCL_RING**: (Optional) Prefer ring topology over
   mesh
+- **MLX_JACCL_TP2_HYBRID**: (Optional, `0` or `1`) With a two-rank ring,
+  create one dedicated mesh queue pair on the first rail. All-reduces smaller
+  than 1 MiB use the stock low-latency mesh algorithm; all-reduces at least
+  1 MiB keep the stock striped ring algorithm. The value must be identical on
+  both ranks. All-gather and point-to-point operations remain on the ring.
 
 ### Device File Format
 
