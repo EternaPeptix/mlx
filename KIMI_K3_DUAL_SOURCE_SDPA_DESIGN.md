@@ -1,12 +1,29 @@
 # Kimi K3 dual-source Steel SDPA design
 
-Status: implementation contract, not a performance implementation.
+Status: Stage 2 bounded-memory Metal specialization implemented; model wiring
+remains default-off and belongs to Stage 3.
 
 This branch is rooted at the accepted MLX runtime commit `57b87fe`. It does
 not alter an existing attention path, expose a misleading materializing API,
 or claim a speedup. It records the smallest production implementation that
 removes Kimi K3's context-sized RoPE score tensor while preserving the fast
 128-dimensional prefill path.
+
+## Stage 2 implementation evidence
+
+The first specialization now dispatches for FP16/BF16 K3 expanded-prefill
+geometry: D0=128, D1=64, Dv=128, 48 or 96 query heads, independent one-head
+secondary GQA, and query lengths greater than eight. Primary GQA, causal,
+boolean, and additive array masks are supported. Unsupported shapes, CPU/CUDA,
+decode-sized queries, and gradient tracing retain the composite fallback.
+
+The Metal numerical matrix covers partial Q/K tiles, 48/96 query heads,
+primary head counts 48/12/1, non-contiguous sequence/head layouts, FP16/BF16,
+causal and boolean masks, and unequal signed scales. Its allocator regression
+test measures the allocation delta after materializing inputs: it is exactly
+the 393,216-byte output for both K=512 and K=4096 at B=1, H=48, Q=32. The
+delta therefore has zero measured K slope and is far below one 12 MiB BF16
+`[1,48,32,4096]` score tensor.
 
 ## Decision
 
