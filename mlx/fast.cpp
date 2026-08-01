@@ -861,6 +861,247 @@ array scaled_dot_product_attention(
   return fallback(std::move(inputs))[0];
 }
 
+array factorized_scaled_dot_product_attention(
+    const array& queries0,
+    const array& keys0,
+    const array& values,
+    const array& queries1,
+    const array& keys1,
+    const float scale0,
+    const float scale1,
+    const std::string& mask_mode /* = "" */,
+    std::optional<array> mask_arr /* = {} */,
+    StreamOrDevice s /* = {}*/) {
+  constexpr auto op = "[factorized_scaled_dot_product_attention]";
+  for (const auto& tensor : {queries0, keys0, values, queries1, keys1}) {
+    if (tensor.ndim() != 4) {
+      std::ostringstream msg;
+      msg << op << " input with shape " << tensor.shape()
+          << " expected to be rank 4";
+      throw std::invalid_argument(msg.str());
+    }
+  }
+
+  if (mask_mode != "" && mask_mode != "causal" && mask_mode != "array") {
+    std::ostringstream msg;
+    msg << op << " invalid mask_mode " << mask_mode
+        << ". mask_mode must be 'causal', 'array' or ''.";
+    throw std::invalid_argument(msg.str());
+  }
+  const bool do_causal = mask_mode == "causal";
+  const bool has_arr_mask = mask_arr.has_value();
+  if (do_causal && has_arr_mask) {
+    throw std::invalid_argument(
+        std::string(op) +
+        " mask_arr must be absent when mask_mode is 'causal'.");
+  }
+  if (mask_mode == "array" && !has_arr_mask) {
+    throw std::invalid_argument(
+        std::string(op) + " mask_mode 'array' requires a mask_arr.");
+  }
+  if (has_arr_mask && mask_arr->ndim() > 4) {
+    std::ostringstream msg;
+    msg << op << " mask with shape " << mask_arr->shape()
+        << " expected to have at most rank 4";
+    throw std::invalid_argument(msg.str());
+  }
+
+  const auto batch = queries0.shape(0);
+  for (const auto& tensor : {keys0, values, queries1, keys1}) {
+    if (tensor.shape(0) != batch) {
+      std::ostringstream msg;
+      msg << op << " mismatching batch dimension for input with shape "
+          << tensor.shape();
+      throw std::invalid_argument(msg.str());
+    }
+  }
+
+  const auto n_q_heads = queries0.shape(-3);
+  const auto query_length = queries0.shape(-2);
+  const auto key_length = keys0.shape(-2);
+  if (query_length == 0 || key_length == 0) {
+    std::ostringstream msg;
+    msg << op << " query and key sequence lengths must be positive; got "
+        << query_length << " and " << key_length;
+    throw std::invalid_argument(msg.str());
+  }
+  if (queries1.shape(-3) != n_q_heads || queries1.shape(-2) != query_length) {
+    std::ostringstream msg;
+    msg << op << " q0 and q1 must match in head and sequence dimensions; got "
+        << queries0.shape() << " and " << queries1.shape();
+    throw std::invalid_argument(msg.str());
+  }
+  if (keys1.shape(-2) != key_length || values.shape(-2) != key_length) {
+    std::ostringstream msg;
+    msg << op << " k0, k1 and v must have the same sequence length; got "
+        << keys0.shape() << ", " << keys1.shape() << " and " << values.shape();
+    throw std::invalid_argument(msg.str());
+  }
+  if (queries0.shape(-1) != keys0.shape(-1) ||
+      queries1.shape(-1) != keys1.shape(-1)) {
+    std::ostringstream msg;
+    msg << op << " each query source must match its key feature dimension; got "
+        << queries0.shape() << ", " << keys0.shape() << ", " << queries1.shape()
+        << " and " << keys1.shape();
+    throw std::invalid_argument(msg.str());
+  }
+  if (queries0.shape(-1) == 0 || queries1.shape(-1) == 0 ||
+      values.shape(-1) == 0) {
+    std::ostringstream msg;
+    msg << op << " query, key and value feature dimensions must be positive; "
+        << "got " << queries0.shape() << ", " << keys0.shape() << ", "
+        << values.shape() << ", " << queries1.shape() << " and "
+        << keys1.shape();
+    throw std::invalid_argument(msg.str());
+  }
+
+  const auto n_kv_heads0 = keys0.shape(-3);
+  const auto n_kv_heads1 = keys1.shape(-3);
+  if (n_q_heads == 0 || n_kv_heads0 == 0 || n_kv_heads1 == 0) {
+    std::ostringstream msg;
+    msg << op << " query and key head counts must be positive; got "
+        << n_q_heads << ", " << n_kv_heads0 << " and " << n_kv_heads1;
+    throw std::invalid_argument(msg.str());
+  }
+  if (values.shape(-3) != n_kv_heads0) {
+    std::ostringstream msg;
+    msg << op << " k0 and v must have the same number of heads; got "
+        << keys0.shape() << " and " << values.shape();
+    throw std::invalid_argument(msg.str());
+  }
+  if (n_q_heads % n_kv_heads0 != 0 || n_q_heads % n_kv_heads1 != 0) {
+    std::ostringstream msg;
+    msg << op << " query heads must be divisible by both key head counts; got "
+        << n_q_heads << ", " << n_kv_heads0 << " and " << n_kv_heads1;
+    throw std::invalid_argument(msg.str());
+  }
+
+  auto final_type =
+      result_type(std::vector<array>{queries0, keys0, values, queries1, keys1});
+  if (!issubdtype(final_type, floating)) {
+    std::ostringstream msg;
+    msg << op << " received unsupported type " << final_type;
+    throw std::invalid_argument(msg.str());
+  }
+
+  auto stream = to_stream(s);
+  auto q0 = astype(queries0, final_type, stream);
+  auto k0 = astype(keys0, final_type, stream);
+  auto v = astype(values, final_type, stream);
+  auto q1 = astype(queries1, final_type, stream);
+  auto k1 = astype(keys1, final_type, stream);
+
+  auto fallback = [scale0,
+                   scale1,
+                   n_q_heads,
+                   n_kv_heads0,
+                   n_kv_heads1,
+                   do_causal,
+                   has_arr_mask,
+                   s = stream](const std::vector<array>& inputs) {
+    auto source_scores =
+        [n_q_heads, s](
+            const array& query, const array& key, float scale, int n_kv_heads) {
+          auto q = multiply(array(scale, query.dtype()), query, s);
+          auto k = key;
+          int n_repeats = n_q_heads / n_kv_heads;
+          if (n_repeats > 1) {
+            q = unflatten(q, 1, {n_kv_heads, n_repeats}, s);
+            k = expand_dims(k, 2, s);
+          }
+          auto scores = matmul(q, swapaxes(k, -1, -2, s), s);
+          if (n_repeats > 1) {
+            scores = flatten(scores, 1, 2, s);
+          }
+          return scores;
+        };
+
+    auto scores0 = source_scores(inputs[0], inputs[1], scale0, n_kv_heads0);
+    auto scores1 = source_scores(inputs[3], inputs[4], scale1, n_kv_heads1);
+    auto scores = add(scores0, scores1, s);
+
+    if (has_arr_mask || do_causal) {
+      array mask = [&]() {
+        if (!do_causal) {
+          return inputs[5];
+        }
+        int key_length = inputs[1].shape(-2);
+        int query_length = inputs[0].shape(-2);
+        int offset = key_length - query_length;
+        auto q_idx =
+            expand_dims(arange(offset, query_length + offset, s), 1, s);
+        auto k_idx = expand_dims(arange(0, key_length, s), 0, s);
+        return greater_equal(q_idx, k_idx, s);
+      }();
+      if (mask.dtype() == bool_) {
+        scores = where(
+            mask, scores, array(finfo(scores.dtype()).min, scores.dtype()), s);
+      } else {
+        scores = add(scores, mask, s);
+      }
+    }
+
+    scores = softmax(scores, std::vector<int>{-1}, true, s);
+    int n_repeats = n_q_heads / n_kv_heads0;
+    auto values = inputs[2];
+    if (n_repeats > 1) {
+      scores = unflatten(scores, 1, {n_kv_heads0, n_repeats}, s);
+      values = expand_dims(values, 2, s);
+    }
+    auto out = matmul(scores, values, s);
+    if (n_repeats > 1) {
+      out = flatten(out, 1, 2, s);
+    }
+    return std::vector<array>{out};
+  };
+
+  std::vector<array> inputs = {q0, k0, v, q1, k1};
+  if (has_arr_mask) {
+    if (promote_types(mask_arr->dtype(), final_type) != final_type) {
+      std::ostringstream msg;
+      msg << op << " mask type must promote to output type " << final_type;
+      throw std::invalid_argument(msg.str());
+    }
+    if (mask_arr->dtype() != bool_) {
+      mask_arr = astype(*mask_arr, final_type, stream);
+    }
+    auto mask_shape = queries0.shape();
+    mask_shape.back() = keys0.shape(-2);
+    inputs.push_back(broadcast_to(*mask_arr, mask_shape, stream));
+  }
+
+  const bool is_training = detail::in_grad_tracing();
+  if (!FactorizedScaledDotProductAttention::use_fallback(
+          q0, k0, v, q1, k1, has_arr_mask, do_causal, is_training, stream)) {
+    Shape out_shape{q0.shape(0), q0.shape(1), q0.shape(2), v.shape(-1)};
+    auto primitive = std::make_shared<FactorizedScaledDotProductAttention>(
+        stream, fallback, scale0, scale1, do_causal, has_arr_mask);
+    return array(
+        std::move(out_shape), final_type, primitive, std::move(inputs));
+  }
+  return fallback(std::move(inputs))[0];
+}
+
+bool FactorizedScaledDotProductAttention::use_fallback(
+    const array&,
+    const array&,
+    const array&,
+    const array&,
+    const array&,
+    bool,
+    bool,
+    bool,
+    Stream) {
+  return true;
+}
+
+void FactorizedScaledDotProductAttention::eval_gpu(
+    const std::vector<array>&,
+    std::vector<array>&) {
+  throw std::runtime_error(
+      "FactorizedScaledDotProductAttention has no GPU kernel yet");
+}
+
 std::vector<array> ScaledDotProductAttention::vjp(
     const std::vector<array>& primals,
     const std::vector<array>& cotangents,
@@ -913,6 +1154,15 @@ bool ScaledDotProductAttention::is_equivalent(const Primitive& other) const {
   return scale_ == a_other.scale_ && do_causal_ == a_other.do_causal_ &&
       has_sinks_ == a_other.has_sinks_ &&
       output_logsumexp_ == a_other.output_logsumexp_;
+}
+
+bool FactorizedScaledDotProductAttention::is_equivalent(
+    const Primitive& other) const {
+  const FactorizedScaledDotProductAttention& a_other =
+      static_cast<const FactorizedScaledDotProductAttention&>(other);
+  return scale0_ == a_other.scale0_ && scale1_ == a_other.scale1_ &&
+      do_causal_ == a_other.do_causal_ &&
+      has_arr_mask_ == a_other.has_arr_mask_;
 }
 
 bool ScaledDotProductAttentionVJP::is_equivalent(const Primitive& other) const {
