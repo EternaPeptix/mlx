@@ -1082,26 +1082,6 @@ array factorized_scaled_dot_product_attention(
   return fallback(std::move(inputs))[0];
 }
 
-bool FactorizedScaledDotProductAttention::use_fallback(
-    const array&,
-    const array&,
-    const array&,
-    const array&,
-    const array&,
-    bool,
-    bool,
-    bool,
-    Stream) {
-  return true;
-}
-
-void FactorizedScaledDotProductAttention::eval_gpu(
-    const std::vector<array>&,
-    std::vector<array>&) {
-  throw std::runtime_error(
-      "FactorizedScaledDotProductAttention has no GPU kernel yet");
-}
-
 std::vector<array> ScaledDotProductAttention::vjp(
     const std::vector<array>& primals,
     const std::vector<array>& cotangents,
