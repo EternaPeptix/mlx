@@ -2,10 +2,10 @@
 
 ## Decision
 
-Keep and commit the affine-8 row-pair kernel as a **default-off M3 Max
-candidate**. It is bit-exact and materially faster on every rank-local dense
-shape actually used by Kimi K3 width-eight verification. Do not enable it on
-the two-Mac service until the same A/B passes on both M3 Ultra TP2 ranks.
+Keep the affine-8 row-pair kernel as a **default-off M3 Max candidate**. It is
+bit-exact and materially faster on every rank-local dense shape actually used
+by Kimi K3 width-eight verification. Do not enable it on the two-Mac service
+until the same A/B passes on both M3 Ultra TP2 ranks.
 
 The candidate is selected only by:
 
@@ -19,11 +19,14 @@ dispatch additionally requires all of the following:
 - affine quantization, 8 bits, group size 64, and a present affine bias;
 - BF16 activations, non-batched weights (`B == 1`), and exactly `M == 8`;
 - one of the exact `(K, N)` pairs `(7168, 896)`, `(7168, 3072)`,
-  `(7168, 3584)`, `(7168, 10624)`, `(3584, 7168)`, or `(3072, 7168)`.
+  `(7168, 3584)`, `(3584, 7168)`, or `(3072, 7168)`.
 
-Widths 1 and 3-7, the affine-2 expert bank, the affine-4 vocabulary head,
-other models, and unsupported shapes remain on their existing kernels. In
-particular, ordinary one-token decode has zero candidate dispatches.
+Widths 1-7 and 9, the affine-2 expert bank, the affine-4 vocabulary head, and
+unsupported shapes remain on their existing kernels. In particular, ordinary
+one-token decode has zero candidate dispatches. The MLX core cannot identify a
+model from a QMM call, so an operator who enables the selector must scope that
+process to Kimi K3; another graph with one of the same exact geometries would
+also select the candidate.
 
 ## Source geometry
 
@@ -39,16 +42,18 @@ It describes 93 transformer layers, hence 92 sparse layers, and contains:
 | affine 2-bit, group 128 | 276 |
 | affine 4-bit, group 64 | 2 |
 
-The accepted packed MoE-front module is decode-only. At width eight, the
-current MLX-LM source fails closed to four separate front calls: shared gate
-and up (`7168 -> 3072` twice), router (`7168 -> 896`), and routed latent down
-(`7168 -> 3584`). Routed up (`3584 -> 7168`) and shared down
-(`3072 -> 7168`) are also unfused at width eight. The production screen below
-therefore weights six calls per sparse layer, not the decode-only packed shape.
+At the MLX-LM revision used for this audit, the accepted packed MoE-front
+module was decode-only. At width eight it failed closed to four separate front
+calls: shared gate and up (`7168 -> 3072` twice), router (`7168 -> 896`), and
+routed latent down (`7168 -> 3584`). Routed up (`3584 -> 7168`) and shared down
+(`3072 -> 7168`) were also unfused at width eight. The production screen below
+therefore weights six calls per sparse layer, not the packed shape.
 
-The `(7168, 10624)` dispatch entry is retained for a separately reviewed
-future MLX-LM width-eight packed-front gate. It is not counted as a current
-production hit.
+The packed-front geometry `(7168, 10624)` is deliberately absent from this
+selector. A later MLX-LM candidate can issue that call only under its separate
+`MLX_LM_KIMI_K3_PACKED_MOE_FRONT_WIDTH8=1` gate. Supporting it in MLX must use
+a separate packed-front row-pair opt-in with its own fail-closed tests and
+end-to-end review rather than broadening the five-shape selector here.
 
 ## Kernel
 
@@ -65,6 +70,30 @@ no affine-4 production instantiation.
 ## Method
 
 Hardware: Apple M3 Max, 64 GiB, `applegpu_g15s`.
+
+### Provenance and artifact status
+
+- MLX base before the row-pair experiment:
+  `57b87fe47cfce34d6dc59d0e274d8ee36bfb9308`.
+- Original row-pair source and historical artifact commit:
+  `ed765bb8502ca6dd005deb59d424a0ac31bef4e8`.
+- MLX-LM source used to audit the rank-local K3 geometry:
+  `aa2e11efdfc33c3847c5594524e579199009931b`.
+- Later separately gated MLX-LM width-eight packed-front source:
+  `9e6039117e586cd2a0d167f60f3a47f3fac81e7d`.
+- Checkpoint configuration SHA-256:
+  `d041003554810a367bb600d18733976bdd21041bb46e75cc1e27c7b15fe034d0`.
+
+The committed M3 Max JSON files are immutable historical captures generated
+before the selector was tightened to remove `(7168, 10624)`. The current-shape
+artifact exercises only the five still-selected geometries, so its directional
+timing remains applicable. The packed-front JSON exercises the removed future
+shape and is retained only as research evidence; the tighter candidate cannot
+reproduce that row-pair dispatch. The JSON schema predates build-provenance
+fields, so the commit identifiers above are the authoritative provenance for
+this report. Promotion measurements must record the final source commit,
+loaded extension path, device architecture, MLX-LM commit, and checkpoint hash
+inside their result artifact.
 
 All QMM tests create packed quantized arrays directly; they do not load or
 modify a model checkpoint. Timings are synchronized, dependency-serialized
@@ -91,6 +120,9 @@ Weighted across six calls, the local dense affine-8 component falls from
 that is a **14.266 ms width-eight target-call saving on this M3 Max**.
 
 Artifact: `k3_qmm_width8_real_shapes_rowpair_paired_m3max.json`.
+
+This artifact predates the tighter selector, but every measured `(K, N)` pair
+is one of the five current production gates.
 
 ### Stock width curve
 
@@ -134,12 +166,16 @@ digests were identical:
 Artifact: `k3_w8_packed_front_rowpair_paired_m3max.json`.
 
 This does **not** make packed width-eight production-ready by itself. MLX-LM
-still needs a fail-closed width-eight contract and tests. Conservatively
-excluding the benchmark's concatenate cost, replacing the current four front
-QMMs with the packed call projects 11.082 ms saved over 92 layers. Adding the
-measured routed-up and shared-down row-pair savings yields 16.798 ms per
-width-eight call on this M3 Max. Including the explicitly requested
-concatenate baseline gives 19.764 ms.
+now has a separately gated exact B1/L8 implementation, but this MLX candidate
+intentionally provides no packed-front row-pair dispatch. Conservatively
+excluding the benchmark's concatenate cost, the historical experiment
+projected 11.082 ms saved over 92 layers. Adding the measured routed-up and
+shared-down row-pair savings yielded 16.798 ms per width-eight call on this M3
+Max. Including the explicitly requested concatenate baseline gave 19.764 ms.
+
+This packed-front result is historical. The current selector intentionally
+leaves `(7168, 10624)` on stock MLX, so none of the packed-front estimate is
+part of the current candidate's projected saving.
 
 ## Affine-2 expert path
 
@@ -201,16 +237,28 @@ Required promotion gates:
 2. Repeat the cache-resistant per-shape stock/candidate A/B on each rank.
 3. Run the real TP2 width-eight target verifier with fixed checkpoint, prompt,
    cache state, JACCL rails, and output/cache digest comparison.
-4. Run ordinary width-one control and widths three through seven with the
-   selector enabled to prove zero behavioral and timing change.
+4. Run ordinary widths one through seven, width nine, nonmatching width-eight,
+   and batched controls with the selector enabled to prove zero behavioral and
+   timing change.
 5. Treat packed-front MLX-LM promotion as a separate change with its own exact
    full-layer and end-to-end tests.
 
 ## Validation
 
-- No-JIT Metal build: `python setup.py build_ext --inplace -j8` passed.
-- Upstream targeted tests passed: `test_qmv`, `test_gather_qmm`, and
-  `test_gather_qmm_sorted`.
+- No-JIT Metal build passed with a task-local compiler module cache:
+
+  ```sh
+  CLANG_MODULE_CACHE_PATH=/private/tmp/k3-qmm-clang-module-cache \
+    python setup.py build_ext --inplace -j8
+  ```
+
+- Upstream `test_qmv`, `test_gather_qmm`, and `test_gather_qmm_sorted` passed
+  with the selector both disabled and enabled (six test-method runs).
+- `test_k3_affine8_rowpair` adds subprocess-isolated coverage for the cached
+  environment selector, every production shape, nonuniform deterministic
+  quantization metadata, flattened and batched layouts, malformed values,
+  ordinary widths 1-7 and 9, nonmatching M8, and the removed packed-front
+  shape. All three regression methods passed on `applegpu_g15s`.
 - All decisive stock/candidate output digests were byte-identical.
 - A matching-shape malformed selector raised
   `ValueError: MLX_METAL_K3_AFFINE8_ROWPAIR must be exactly 0 or 1`.
