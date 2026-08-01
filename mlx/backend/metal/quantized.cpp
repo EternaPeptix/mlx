@@ -642,7 +642,7 @@ bool k3_affine8_rowpair_enabled() {
 }
 
 bool is_k3_affine8_rowtile_shape(int K, int N) {
-  return (K == 7168 && (N == 896 || N == 3072 || N == 3584 || N == 10624)) ||
+  return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
 }
 
