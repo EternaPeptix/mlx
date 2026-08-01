@@ -1,5 +1,8 @@
 // Copyright © 2023-2024 Apple Inc.
 
+#include <cstdlib>
+#include <stdexcept>
+
 #include "mlx/backend/common/broadcasting.h"
 #include "mlx/backend/common/compiled.h"
 #include "mlx/backend/gpu/copy.h"
@@ -292,6 +295,89 @@ void qmv(
   compute_encoder.set_bytes(N, c++);
   add_strides_and_shapes(compute_encoder, B <= 1, x, w, scales, biases, c);
 
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+bool k3_affine8_rowpair_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE8_ROWPAIR");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE8_ROWPAIR must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+bool is_k3_affine8_rowtile_shape(int K, int N) {
+  return (K == 7168 && (N == 896 || N == 3072 || N == 3584 || N == 10624)) ||
+      (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
+}
+
+void qmv_k3_rowpair(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    array& out,
+    int group_size,
+    int bits,
+    int M,
+    int N,
+    int K,
+    metal::Device& d,
+    const Stream& s,
+    const std::string& mode) {
+  constexpr int results_per_simdgroup = 4;
+  constexpr int num_simdgroups = 2;
+  constexpr int rows_per_threadgroup = 2;
+  MTL::Size group_dims(32, num_simdgroups, 1);
+  MTL::Size grid_dims(
+      (M + rows_per_threadgroup - 1) / rows_per_threadgroup,
+      (N + results_per_simdgroup * num_simdgroups - 1) /
+          (results_per_simdgroup * num_simdgroups),
+      1);
+
+  std::string kname;
+  kname.reserve(96);
+  std::string type_string = get_type_string(x.dtype());
+  concatenate(
+      kname,
+      mode + "_qmv_rowtile_",
+      type_string,
+      "_gs_",
+      group_size,
+      "_b_",
+      bits,
+      "_m_",
+      rows_per_threadgroup);
+  auto kernel = get_quantized_kernel_wrapped(
+      d,
+      kname,
+      "qmv_rowtile",
+      mode,
+      type_string,
+      group_size,
+      bits,
+      rows_per_threadgroup);
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  int c = 0;
+  compute_encoder.set_input_array(w, c++);
+  compute_encoder.set_input_array(scales, c++);
+  if (biases) {
+    compute_encoder.set_input_array(*biases, c++);
+  }
+  compute_encoder.set_input_array(x, c++);
+  compute_encoder.set_output_array(out, c++);
+  compute_encoder.set_bytes(K, c++);
+  compute_encoder.set_bytes(N, c++);
+  compute_encoder.set_bytes(M, c++);
   compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
 }
 
@@ -1376,6 +1462,14 @@ void dispatch_qmv(
     metal::Device& d,
     const Stream& s,
     const std::string& mode) {
+  int B = out.size() / M / N;
+  if (mode == "affine" && biases && group_size == 64 && bits == 8 &&
+      x.dtype() == bfloat16 && B == 1 && M == 8 &&
+      is_k3_affine8_rowtile_shape(K, N) && k3_affine8_rowpair_enabled()) {
+    qmv_k3_rowpair(
+        x, w, scales, biases, out, group_size, bits, M, N, K, d, s, mode);
+    return;
+  }
   // It is a qmv with a small inner dimension so route to qmv_quad kernel
   if ((K == 128 || K == 64) && is_power_of_2(bits)) {
     qmv_quad(x, w, scales, biases, out, group_size, bits, M, N, K, d, s, mode);

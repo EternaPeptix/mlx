@@ -1,0 +1,1992 @@
+{
+  "projections": {
+    "down": {
+      "widths": {
+        "1": {
+          "all_output_digests_equal": true,
+          "disabled_median_ms": 0.0913674090909091,
+          "enabled_median_ms": 0.09152272727272727,
+          "enabled_wins": 1,
+          "mean_paired_ratio": 0.985757805215764,
+          "median_paired_ratio": 0.996117501158045,
+          "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+          "paired_ratios": [
+            0.9316924768658051,
+            0.9967725918570011,
+            0.9967059412132584,
+            0.9863803605560254,
+            1.007466399699662,
+            0.9955290611028317
+          ],
+          "pairs": 6
+        },
+        "8": {
+          "all_output_digests_equal": true,
+          "disabled_median_ms": 0.6756355,
+          "enabled_median_ms": 0.67253125,
+          "enabled_wins": 3,
+          "mean_paired_ratio": 1.0034710085452967,
+          "median_paired_ratio": 1.0032600919089056,
+          "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+          "paired_ratios": [
+            1.0088618111326502,
+            0.9960091399323644,
+            1.012081170363379,
+            1.0151872380474987,
+            0.991028319110727,
+            0.997658372685161
+          ],
+          "pairs": 6
+        }
+      }
+    },
+    "gate_up": {
+      "widths": {
+        "1": {
+          "all_output_digests_equal": true,
+          "disabled_median_ms": 0.09295645454545454,
+          "enabled_median_ms": 0.0905,
+          "enabled_wins": 6,
+          "mean_paired_ratio": 1.1638607154493574,
+          "median_paired_ratio": 1.0365816300704203,
+          "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+          "paired_ratios": [
+            1.8408693479890081,
+            1.0011084957437109,
+            1.062990476190476,
+            1.0609705255293371,
+            1.0121927346115034,
+            1.0050327126321088
+          ],
+          "pairs": 6
+        },
+        "8": {
+          "all_output_digests_equal": true,
+          "disabled_median_ms": 0.6823855000000001,
+          "enabled_median_ms": 0.658104,
+          "enabled_wins": 4,
+          "mean_paired_ratio": 1.043916809389691,
+          "median_paired_ratio": 1.0449027061554463,
+          "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+          "paired_ratios": [
+            1.021536060926643,
+            0.9971298993042731,
+            0.9996194349027766,
+            1.0682693513842496,
+            1.0781720654083145,
+            1.098774044411888
+          ],
+          "pairs": 6
+        }
+      }
+    }
+  },
+  "protocol": {
+    "alternating_process_order": true,
+    "candidate_flag": "MLX_METAL_K3_AFFINE8_ROWPAIR",
+    "expected_dispatch": "unchanged gather_qmv",
+    "max_banks": 12,
+    "measured_chains_per_process": 9,
+    "pairs": 6,
+    "seed": 2220,
+    "target_touched_pool_mib": 256,
+    "warmup_chains_per_process": 3,
+    "widths": [
+      1,
+      8
+    ]
+  },
+  "records": [
+    {
+      "disabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3566893636363636,
+                "mean_ms": 0.1904229898989899,
+                "median_ms": 0.16747727272727272,
+                "minimum_ms": 0.11051136363636363,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.11051136363636363,
+                "p90_ms": 0.27634854545454546,
+                "samples_ms_per_gather": [
+                  0.27634854545454546,
+                  0.25661745454545454,
+                  0.16747727272727272,
+                  0.12625,
+                  0.3566893636363636,
+                  0.11602272727272728,
+                  0.11773109090909091,
+                  0.11051136363636363,
+                  0.1861590909090909
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.7303125,
+                "mean_ms": 0.8830810555555556,
+                "median_ms": 0.6749585,
+                "minimum_ms": 0.6393545,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6393545,
+                "p90_ms": 1.4214165,
+                "samples_ms_per_gather": [
+                  1.7303125,
+                  0.6841045,
+                  0.6597705,
+                  0.6609375,
+                  0.8255625,
+                  1.4214165,
+                  0.6749585,
+                  0.6393545,
+                  0.6513125
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.19534472727272725,
+                "mean_ms": 0.11402483838383838,
+                "median_ms": 0.09273863636363636,
+                "minimum_ms": 0.08952272727272727,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08952272727272727,
+                "p90_ms": 0.18944318181818182,
+                "samples_ms_per_gather": [
+                  0.09346209090909091,
+                  0.09151136363636364,
+                  0.09068945454545455,
+                  0.08952272727272727,
+                  0.19534472727272725,
+                  0.18944318181818182,
+                  0.0906439090909091,
+                  0.09273863636363636,
+                  0.09286745454545454
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.4347915,
+                "mean_ms": 0.9126597777777777,
+                "median_ms": 0.6830625,
+                "minimum_ms": 0.656042,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.656042,
+                "p90_ms": 1.275271,
+                "samples_ms_per_gather": [
+                  0.6685625,
+                  0.924146,
+                  1.4347915,
+                  0.6740205,
+                  0.662271,
+                  0.656042,
+                  1.235771,
+                  1.275271,
+                  0.6830625
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "enabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.349856,
+                "mean_ms": 0.15185479797979798,
+                "median_ms": 0.09097727272727273,
+                "minimum_ms": 0.08796590909090908,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08796590909090908,
+                "p90_ms": 0.33031445454545455,
+                "samples_ms_per_gather": [
+                  0.349856,
+                  0.1408560909090909,
+                  0.09097727272727273,
+                  0.089447,
+                  0.09739009090909091,
+                  0.33031445454545455,
+                  0.0902689090909091,
+                  0.08961745454545454,
+                  0.08796590909090908
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.647854,
+                "mean_ms": 0.9015208888888889,
+                "median_ms": 0.660729,
+                "minimum_ms": 0.643354,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.643354,
+                "p90_ms": 1.357917,
+                "samples_ms_per_gather": [
+                  1.098896,
+                  1.357917,
+                  0.650521,
+                  0.643354,
+                  0.747771,
+                  1.647854,
+                  0.6551875,
+                  0.660729,
+                  0.6514585
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.26488636363636364,
+                "mean_ms": 0.13494822222222222,
+                "median_ms": 0.09953781818181819,
+                "minimum_ms": 0.08890909090909091,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08890909090909091,
+                "p90_ms": 0.2570909090909091,
+                "samples_ms_per_gather": [
+                  0.26488636363636364,
+                  0.10072345454545455,
+                  0.09059472727272727,
+                  0.091947,
+                  0.08974618181818182,
+                  0.13109845454545455,
+                  0.2570909090909091,
+                  0.09953781818181819,
+                  0.08890909090909091
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.7846665,
+                "mean_ms": 0.9090116666666667,
+                "median_ms": 0.6770625,
+                "minimum_ms": 0.6619795,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.6619795,
+                "p90_ms": 1.276042,
+                "samples_ms_per_gather": [
+                  0.6619795,
+                  0.663771,
+                  1.093146,
+                  1.276042,
+                  0.6924165,
+                  0.6688335,
+                  0.6631875,
+                  1.7846665,
+                  0.6770625
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "pair": 0
+    },
+    {
+      "disabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.29814009090909094,
+                "mean_ms": 0.1485799595959596,
+                "median_ms": 0.092447,
+                "minimum_ms": 0.08878790909090908,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08878790909090908,
+                "p90_ms": 0.2723219090909091,
+                "samples_ms_per_gather": [
+                  0.29814009090909094,
+                  0.12659472727272728,
+                  0.092447,
+                  0.08969318181818181,
+                  0.08878790909090908,
+                  0.2723219090909091,
+                  0.18533336363636363,
+                  0.09194318181818181,
+                  0.09195827272727274
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.3786875,
+                "mean_ms": 0.9128818333333333,
+                "median_ms": 0.658708,
+                "minimum_ms": 0.6440625,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6440625,
+                "p90_ms": 1.275896,
+                "samples_ms_per_gather": [
+                  1.1855415,
+                  1.275896,
+                  0.6560415,
+                  0.658708,
+                  0.648729,
+                  1.1181875,
+                  1.3786875,
+                  0.650083,
+                  0.6440625
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3473181818181818,
+                "mean_ms": 0.14246886868686867,
+                "median_ms": 0.09125,
+                "minimum_ms": 0.09056818181818181,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.09056818181818181,
+                "p90_ms": 0.26222345454545454,
+                "samples_ms_per_gather": [
+                  0.26222345454545454,
+                  0.12663263636363636,
+                  0.09130681818181818,
+                  0.09125,
+                  0.09089018181818181,
+                  0.09056818181818181,
+                  0.3473181818181818,
+                  0.09114018181818183,
+                  0.09089018181818181
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.2758335,
+                "mean_ms": 0.9119954444444445,
+                "median_ms": 0.6810835,
+                "minimum_ms": 0.657021,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.657021,
+                "p90_ms": 1.222646,
+                "samples_ms_per_gather": [
+                  0.664,
+                  0.657021,
+                  1.222646,
+                  1.2758335,
+                  0.680958,
+                  0.6810835,
+                  0.6641875,
+                  1.149021,
+                  1.2132085
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "enabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3423901818181818,
+                "mean_ms": 0.14815192929292928,
+                "median_ms": 0.09234463636363638,
+                "minimum_ms": 0.08779918181818182,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08779918181818182,
+                "p90_ms": 0.29444699999999996,
+                "samples_ms_per_gather": [
+                  0.09078409090909091,
+                  0.3423901818181818,
+                  0.13688636363636364,
+                  0.09234463636363638,
+                  0.08881063636363637,
+                  0.08779918181818182,
+                  0.10975372727272727,
+                  0.29444699999999996,
+                  0.09015154545454546
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.8454375,
+                "mean_ms": 0.9181851666666666,
+                "median_ms": 0.660604,
+                "minimum_ms": 0.6412085,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6412085,
+                "p90_ms": 1.274625,
+                "samples_ms_per_gather": [
+                  0.653875,
+                  1.8454375,
+                  0.676729,
+                  0.6565625,
+                  0.6412085,
+                  1.2075,
+                  1.274625,
+                  0.660604,
+                  0.647125
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.32266672727272727,
+                "mean_ms": 0.1412331818181818,
+                "median_ms": 0.09154545454545454,
+                "minimum_ms": 0.089697,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.089697,
+                "p90_ms": 0.20177654545454546,
+                "samples_ms_per_gather": [
+                  0.10433709090909091,
+                  0.32266672727272727,
+                  0.09070836363636364,
+                  0.09045454545454545,
+                  0.089697,
+                  0.09022727272727273,
+                  0.18968563636363636,
+                  0.20177654545454546,
+                  0.09154545454545454
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.4503335,
+                "mean_ms": 0.9044698333333333,
+                "median_ms": 0.6838125,
+                "minimum_ms": 0.654667,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.654667,
+                "p90_ms": 1.2874165,
+                "samples_ms_per_gather": [
+                  0.6838125,
+                  0.6616665,
+                  0.9869165,
+                  1.4503335,
+                  0.6646665,
+                  0.6708955,
+                  0.654667,
+                  1.079854,
+                  1.2874165
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "pair": 1
+    },
+    {
+      "disabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3294962727272727,
+                "mean_ms": 0.14908838383838383,
+                "median_ms": 0.09639390909090909,
+                "minimum_ms": 0.08962881818181818,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08962881818181818,
+                "p90_ms": 0.3024545454545455,
+                "samples_ms_per_gather": [
+                  0.09639390909090909,
+                  0.3294962727272727,
+                  0.13407954545454545,
+                  0.09219690909090908,
+                  0.08962881818181818,
+                  0.1159431818181818,
+                  0.3024545454545455,
+                  0.09141663636363635,
+                  0.09018563636363636
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.802521,
+                "mean_ms": 0.9048195,
+                "median_ms": 0.6553545,
+                "minimum_ms": 0.636875,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.636875,
+                "p90_ms": 1.3117915,
+                "samples_ms_per_gather": [
+                  1.1485415,
+                  1.3117915,
+                  0.6449585,
+                  0.645396,
+                  0.6571875,
+                  1.802521,
+                  0.636875,
+                  0.6553545,
+                  0.64075
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.30516663636363633,
+                "mean_ms": 0.13758794949494949,
+                "median_ms": 0.09055300000000001,
+                "minimum_ms": 0.08931818181818182,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08931818181818182,
+                "p90_ms": 0.27634472727272724,
+                "samples_ms_per_gather": [
+                  0.27634472727272724,
+                  0.09055300000000001,
+                  0.08996209090909091,
+                  0.08931818181818182,
+                  0.08971209090909091,
+                  0.30516663636363633,
+                  0.11560981818181819,
+                  0.09020454545454545,
+                  0.09142045454545454
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.439521,
+                "mean_ms": 0.9000324444444444,
+                "median_ms": 0.6701875,
+                "minimum_ms": 0.654542,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.654542,
+                "p90_ms": 1.272479,
+                "samples_ms_per_gather": [
+                  0.654542,
+                  0.6622295,
+                  1.157625,
+                  1.272479,
+                  0.6693125,
+                  0.6701875,
+                  0.9077915,
+                  1.439521,
+                  0.666604
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "enabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.27875381818181816,
+                "mean_ms": 0.11956438383838383,
+                "median_ms": 0.09068181818181818,
+                "minimum_ms": 0.08909463636363636,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08909463636363636,
+                "p90_ms": 0.14489772727272726,
+                "samples_ms_per_gather": [
+                  0.08967045454545454,
+                  0.08915527272727274,
+                  0.08909472727272727,
+                  0.27875381818181816,
+                  0.14489772727272726,
+                  0.09068181818181818,
+                  0.09128027272727274,
+                  0.08909463636363636,
+                  0.11345072727272726
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.6765835,
+                "mean_ms": 0.9032198333333333,
+                "median_ms": 0.655604,
+                "minimum_ms": 0.645604,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.645604,
+                "p90_ms": 1.361229,
+                "samples_ms_per_gather": [
+                  1.6765835,
+                  0.645604,
+                  0.6505,
+                  0.655604,
+                  1.179583,
+                  1.361229,
+                  0.658729,
+                  0.6502295,
+                  0.6509165
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.23565154545454545,
+                "mean_ms": 0.11591457575757576,
+                "median_ms": 0.09085227272727273,
+                "minimum_ms": 0.08838636363636364,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08838636363636364,
+                "p90_ms": 0.16289399999999998,
+                "samples_ms_per_gather": [
+                  0.10289018181818181,
+                  0.09085227272727273,
+                  0.09132954545454547,
+                  0.09080681818181818,
+                  0.16289399999999998,
+                  0.23565154545454545,
+                  0.09059472727272727,
+                  0.08982572727272728,
+                  0.08838636363636364
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.746875,
+                "mean_ms": 0.9074767777777778,
+                "median_ms": 0.6621875,
+                "minimum_ms": 0.647771,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.647771,
+                "p90_ms": 1.3390415,
+                "samples_ms_per_gather": [
+                  0.6591665,
+                  0.6506665,
+                  1.746875,
+                  0.6621875,
+                  0.647771,
+                  0.654083,
+                  1.1314795,
+                  1.3390415,
+                  0.6760205
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "pair": 2
+    },
+    {
+      "disabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.2875643636363636,
+                "mean_ms": 0.12656859595959596,
+                "median_ms": 0.09346590909090909,
+                "minimum_ms": 0.09054163636363637,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.09054163636363637,
+                "p90_ms": 0.14748490909090908,
+                "samples_ms_per_gather": [
+                  0.14748490909090908,
+                  0.09309845454545455,
+                  0.09056436363636364,
+                  0.09054163636363637,
+                  0.10984845454545455,
+                  0.2875643636363636,
+                  0.13393181818181818,
+                  0.09346590909090909,
+                  0.09261745454545454
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.326375,
+                "mean_ms": 0.8843425555555556,
+                "median_ms": 0.6898125,
+                "minimum_ms": 0.649854,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.649854,
+                "p90_ms": 1.3015835,
+                "samples_ms_per_gather": [
+                  0.831875,
+                  1.326375,
+                  0.6898125,
+                  0.6626665,
+                  0.649854,
+                  1.176479,
+                  1.3015835,
+                  0.6546045,
+                  0.665833
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3466590909090909,
+                "mean_ms": 0.14565866666666666,
+                "median_ms": 0.09190527272727272,
+                "minimum_ms": 0.09031063636363636,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.09031063636363636,
+                "p90_ms": 0.2594393636363636,
+                "samples_ms_per_gather": [
+                  0.09190527272727272,
+                  0.09032954545454545,
+                  0.3466590909090909,
+                  0.09497727272727273,
+                  0.09161363636363636,
+                  0.09133336363636363,
+                  0.09031063636363636,
+                  0.2594393636363636,
+                  0.15435981818181818
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.2459375,
+                "mean_ms": 0.8069166111111111,
+                "median_ms": 0.6865625,
+                "minimum_ms": 0.6661045,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.6661045,
+                "p90_ms": 1.038979,
+                "samples_ms_per_gather": [
+                  0.6865625,
+                  0.6661045,
+                  0.6670205,
+                  1.038979,
+                  1.2459375,
+                  0.690521,
+                  0.6689165,
+                  0.6706665,
+                  0.9275415
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "enabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3596439090909091,
+                "mean_ms": 0.1457979797979798,
+                "median_ms": 0.08809472727272727,
+                "minimum_ms": 0.08645454545454545,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08645454545454545,
+                "p90_ms": 0.3302650909090909,
+                "samples_ms_per_gather": [
+                  0.08770454545454545,
+                  0.08645454545454545,
+                  0.3302650909090909,
+                  0.09686363636363636,
+                  0.08715909090909091,
+                  0.08816290909090908,
+                  0.08783336363636364,
+                  0.08809472727272727,
+                  0.3596439090909091
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.7446665,
+                "mean_ms": 0.9040902222222222,
+                "median_ms": 0.645729,
+                "minimum_ms": 0.6353125,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6353125,
+                "p90_ms": 1.2901875,
+                "samples_ms_per_gather": [
+                  0.642521,
+                  0.64875,
+                  0.6416455,
+                  1.7446665,
+                  0.6453545,
+                  0.645729,
+                  0.6353125,
+                  1.2901875,
+                  1.2426455
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.28349627272727274,
+                "mean_ms": 0.1413792222222222,
+                "median_ms": 0.09317427272727273,
+                "minimum_ms": 0.08950381818181818,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08950381818181818,
+                "p90_ms": 0.2673332727272727,
+                "samples_ms_per_gather": [
+                  0.09179163636363637,
+                  0.28349627272727274,
+                  0.1367159090909091,
+                  0.092322,
+                  0.09002272727272727,
+                  0.08950381818181818,
+                  0.12805309090909092,
+                  0.2673332727272727,
+                  0.09317427272727273
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.7115,
+                "mean_ms": 0.8992568888888889,
+                "median_ms": 0.6762915,
+                "minimum_ms": 0.6618125,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.6618125,
+                "p90_ms": 1.6626455,
+                "samples_ms_per_gather": [
+                  0.7023125,
+                  0.6618125,
+                  0.6762915,
+                  1.6626455,
+                  0.662854,
+                  0.663125,
+                  0.6848335,
+                  0.6679375,
+                  1.7115
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "pair": 3
+    },
+    {
+      "disabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.33147354545454544,
+                "mean_ms": 0.1321191111111111,
+                "median_ms": 0.09118936363636364,
+                "minimum_ms": 0.089572,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.089572,
+                "p90_ms": 0.16312881818181818,
+                "samples_ms_per_gather": [
+                  0.15134090909090908,
+                  0.09114772727272728,
+                  0.09118936363636364,
+                  0.08996209090909091,
+                  0.33147354545454544,
+                  0.16312881818181818,
+                  0.09128781818181818,
+                  0.08996972727272727,
+                  0.089572
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 2.0365415,
+                "mean_ms": 1.0384397222222221,
+                "median_ms": 0.729833,
+                "minimum_ms": 0.6385,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6385,
+                "p90_ms": 1.634208,
+                "samples_ms_per_gather": [
+                  1.634208,
+                  0.6643335,
+                  0.640125,
+                  0.6750205,
+                  2.0365415,
+                  0.8208545,
+                  0.6385,
+                  0.729833,
+                  1.5065415
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3484242727272727,
+                "mean_ms": 0.15378280808080808,
+                "median_ms": 0.09148481818181818,
+                "minimum_ms": 0.09006054545454546,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.09006054545454546,
+                "p90_ms": 0.2626173636363636,
+                "samples_ms_per_gather": [
+                  0.3484242727272727,
+                  0.140625,
+                  0.09131063636363636,
+                  0.09006054545454546,
+                  0.09148481818181818,
+                  0.17829163636363637,
+                  0.2626173636363636,
+                  0.09071209090909091,
+                  0.0905189090909091
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.702854,
+                "mean_ms": 0.9138471111111112,
+                "median_ms": 0.662771,
+                "minimum_ms": 0.655625,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.655625,
+                "p90_ms": 1.373833,
+                "samples_ms_per_gather": [
+                  0.655625,
+                  1.187208,
+                  1.373833,
+                  0.662771,
+                  0.6574165,
+                  0.6624165,
+                  1.702854,
+                  0.6575,
+                  0.665
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "enabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.335553,
+                "mean_ms": 0.13679630303030302,
+                "median_ms": 0.0900909090909091,
+                "minimum_ms": 0.08843945454545454,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08843945454545454,
+                "p90_ms": 0.21543181818181817,
+                "samples_ms_per_gather": [
+                  0.21543181818181817,
+                  0.13876136363636363,
+                  0.0900909090909091,
+                  0.08843945454545454,
+                  0.09555681818181819,
+                  0.335553,
+                  0.08995072727272727,
+                  0.08861363636363637,
+                  0.088769
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.452917,
+                "mean_ms": 0.8977454444444445,
+                "median_ms": 0.676917,
+                "minimum_ms": 0.6433125,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6433125,
+                "p90_ms": 1.3465625,
+                "samples_ms_per_gather": [
+                  1.0230625,
+                  1.3465625,
+                  0.6583125,
+                  0.6454165,
+                  0.97375,
+                  1.452917,
+                  0.676917,
+                  0.6594585,
+                  0.6433125
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.22336736363636361,
+                "mean_ms": 0.1187070505050505,
+                "median_ms": 0.09080681818181818,
+                "minimum_ms": 0.08832190909090909,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08832190909090909,
+                "p90_ms": 0.20478027272727273,
+                "samples_ms_per_gather": [
+                  0.10204918181818182,
+                  0.08926136363636364,
+                  0.09080681818181818,
+                  0.08996209090909091,
+                  0.08832190909090909,
+                  0.20478027272727273,
+                  0.22336736363636361,
+                  0.09121590909090908,
+                  0.08859854545454546
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.797271,
+                "mean_ms": 0.9403333888888888,
+                "median_ms": 0.668771,
+                "minimum_ms": 0.6610415,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.6610415,
+                "p90_ms": 1.434229,
+                "samples_ms_per_gather": [
+                  0.6610415,
+                  1.2342915,
+                  1.434229,
+                  0.672771,
+                  0.663167,
+                  0.664542,
+                  1.797271,
+                  0.668771,
+                  0.6669165
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "pair": 4
+    },
+    {
+      "disabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.3101666363636364,
+                "mean_ms": 0.12839815151515152,
+                "median_ms": 0.09077272727272728,
+                "minimum_ms": 0.087572,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.087572,
+                "p90_ms": 0.17652272727272728,
+                "samples_ms_per_gather": [
+                  0.08902272727272727,
+                  0.087572,
+                  0.09156445454545455,
+                  0.3101666363636364,
+                  0.1305379090909091,
+                  0.09077272727272728,
+                  0.09033709090909091,
+                  0.08908709090909091,
+                  0.17652272727272728
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.4292915,
+                "mean_ms": 0.896611,
+                "median_ms": 0.708,
+                "minimum_ms": 0.636354,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.636354,
+                "p90_ms": 1.2689375,
+                "samples_ms_per_gather": [
+                  1.02625,
+                  1.2689375,
+                  0.6464165,
+                  0.636354,
+                  1.0704165,
+                  1.4292915,
+                  0.708,
+                  0.6452915,
+                  0.6385415
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.27207200000000004,
+                "mean_ms": 0.13499033333333335,
+                "median_ms": 0.0910909090909091,
+                "minimum_ms": 0.08925,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08925,
+                "p90_ms": 0.23348863636363637,
+                "samples_ms_per_gather": [
+                  0.27207200000000004,
+                  0.10353790909090908,
+                  0.0900909090909091,
+                  0.0910909090909091,
+                  0.08925,
+                  0.08965536363636363,
+                  0.23348863636363637,
+                  0.15526136363636364,
+                  0.0904659090909091
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.7741665,
+                "mean_ms": 0.9252176111111111,
+                "median_ms": 0.6657085,
+                "minimum_ms": 0.6501875,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.6501875,
+                "p90_ms": 1.3264795,
+                "samples_ms_per_gather": [
+                  0.657375,
+                  0.6501875,
+                  1.212125,
+                  1.3264795,
+                  0.657146,
+                  0.663229,
+                  0.7205415,
+                  1.7741665,
+                  0.6657085
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "enabled": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "protocol": {
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "max_banks": 12,
+          "measured_chains": 9,
+          "seed": 2220,
+          "sort_excluded_from_timing": true,
+          "target_touched_pool_mib": 256,
+          "top_k": 16,
+          "warmup_chains": 3,
+          "widths": [
+            1,
+            8
+          ]
+        },
+        "results": [
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 3584,
+              "layer_count": 92,
+              "multiplicity": 2,
+              "name": "gate_up",
+              "output_width": 1536
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.2765075454545455,
+                "mean_ms": 0.1383510202020202,
+                "median_ms": 0.09031818181818183,
+                "minimum_ms": 0.08696972727272728,
+                "output_sha256": "03d6f98cb9942414c7c7ed58d04fca35b49c712af9771798d2092f6775340f15",
+                "p10_ms": 0.08696972727272728,
+                "p90_ms": 0.23463263636363638,
+                "samples_ms_per_gather": [
+                  0.08696972727272728,
+                  0.12940909090909092,
+                  0.2765075454545455,
+                  0.09031818181818183,
+                  0.08756436363636363,
+                  0.08783336363636364,
+                  0.08739018181818183,
+                  0.1645340909090909,
+                  0.23463263636363638
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.7530205,
+                "mean_ms": 0.8941621111111111,
+                "median_ms": 0.6443545,
+                "minimum_ms": 0.6389585,
+                "output_sha256": "a6df0590570b1c784cd809fcf0bde321ab3470e15fda1f56ccb377d1d948b7ec",
+                "p10_ms": 0.6389585,
+                "p90_ms": 1.40925,
+                "samples_ms_per_gather": [
+                  0.64225,
+                  0.6389585,
+                  1.0168335,
+                  1.40925,
+                  0.63925,
+                  0.6443545,
+                  0.64275,
+                  1.7530205,
+                  0.660792
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          },
+          {
+            "allocated_weight_pool_bytes": 2378170368,
+            "bytes_per_expert": 1548288,
+            "experts_in_synthetic_bank": 128,
+            "projection": {
+              "bits": 2,
+              "group_size": 128,
+              "input_width": 1536,
+              "layer_count": 92,
+              "multiplicity": 1,
+              "name": "down",
+              "output_width": 3584
+            },
+            "widths": {
+              "1": {
+                "bank_count": 11,
+                "maximum_ms": 0.2772120909090909,
+                "mean_ms": 0.14235227272727272,
+                "median_ms": 0.0915,
+                "minimum_ms": 0.08893181818181818,
+                "output_sha256": "3c527e1dc21d86b906c329e1c041ae757b5d55ead6a688f37fc67bfe14123b64",
+                "p10_ms": 0.08893181818181818,
+                "p90_ms": 0.21624245454545454,
+                "samples_ms_per_gather": [
+                  0.1429318181818182,
+                  0.2772120909090909,
+                  0.0915,
+                  0.09088636363636364,
+                  0.08920081818181819,
+                  0.08893181818181818,
+                  0.19384845454545455,
+                  0.21624245454545454,
+                  0.09041663636363637
+                ],
+                "sorted_indices": false,
+                "touched_weight_pool_bytes": 272498688,
+                "unique_experts_per_bank": 16
+              },
+              "8": {
+                "bank_count": 2,
+                "maximum_ms": 1.5364585,
+                "mean_ms": 0.901882,
+                "median_ms": 0.667271,
+                "minimum_ms": 0.638729,
+                "output_sha256": "3a76fbf491d7c5d0443c50258e98858f2c2095293c2ad679bf6e7a60d355cc3e",
+                "p10_ms": 0.638729,
+                "p90_ms": 1.4510835,
+                "samples_ms_per_gather": [
+                  0.657875,
+                  0.667271,
+                  0.882,
+                  1.5364585,
+                  0.6578125,
+                  0.665021,
+                  0.638729,
+                  0.9606875,
+                  1.4510835
+                ],
+                "sorted_indices": true,
+                "touched_weight_pool_bytes": 396361728,
+                "unique_experts_per_bank": 128
+              }
+            }
+          }
+        ],
+        "schema": "k3-affine2-expert-width/v1"
+      },
+      "pair": 5
+    }
+  ],
+  "schema": "k3-affine2-expert-width-paired/v1"
+}

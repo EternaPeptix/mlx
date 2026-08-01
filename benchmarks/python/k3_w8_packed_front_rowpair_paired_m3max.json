@@ -1,0 +1,1828 @@
+{
+  "aggregate": {
+    "all_output_digests_equal": true,
+    "mean_paired_speedup": 1.222713771204544,
+    "median_paired_speedup": 1.2489648236265956,
+    "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+    "packed_rowpair_median_ms": 0.6403875,
+    "packed_wins": 12,
+    "paired_speedups": [
+      1.267900924161573,
+      1.2498019393278554,
+      1.269032381049365,
+      1.2481277079253357,
+      1.2820782717595491,
+      1.0783629537239516,
+      1.28585157947518,
+      1.1728890930119853,
+      1.2119750602455726,
+      1.2150397796817625,
+      1.0988903230261442,
+      1.2926152410662517
+    ],
+    "pairs": 12,
+    "separate_stock_median_ms": 0.7930958000000001
+  },
+  "protocol": {
+    "alternating_process_order": true,
+    "cache_pool_mib": 384,
+    "max_banks": 16,
+    "measured_chains_per_process": 15,
+    "packed_flag": "MLX_METAL_K3_AFFINE8_ROWPAIR=1",
+    "pairs": 12,
+    "seed": 1626,
+    "separate_flag": "MLX_METAL_K3_AFFINE8_ROWPAIR=0",
+    "warmup_chains_per_process": 4
+  },
+  "records": [
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.7398332,
+          0.4953332,
+          0.8624917999999999,
+          0.4977418,
+          0.49845839999999997,
+          0.9695,
+          0.5036334,
+          0.8318749999999999,
+          0.5075668,
+          0.6694832,
+          0.7724082,
+          0.4971668,
+          0.7711332,
+          0.498975,
+          0.6268168000000001
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9695,
+          "mean_ms": 0.6494944533333333,
+          "median_ms": 0.6268168000000001,
+          "minimum_ms": 0.4953332,
+          "p10_ms": 0.4971668,
+          "p90_ms": 0.8318749999999999
+        },
+        "variant": "packed"
+      },
+      "pair": 0,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.6030666,
+          0.8959666000000001,
+          0.6058334000000001,
+          1.00815,
+          0.60465,
+          1.0035916,
+          0.6094416,
+          0.81735,
+          0.6106916,
+          0.8181749999999999,
+          0.7189582,
+          0.7947415999999999,
+          0.78615,
+          0.8063418,
+          0.8200082
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 1.00815,
+          "mean_ms": 0.7668744133333334,
+          "median_ms": 0.7947415999999999,
+          "minimum_ms": 0.6030666,
+          "p10_ms": 0.60465,
+          "p90_ms": 0.8959666000000001
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.641975,
+          0.489775,
+          0.8292332,
+          0.49553339999999996,
+          0.6285000000000001,
+          0.72465,
+          0.49099180000000003,
+          0.6280416,
+          0.6935082,
+          0.6082832,
+          0.8119916,
+          0.647525,
+          0.6953083999999999,
+          0.6763665999999999,
+          0.5117499999999999
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8292332,
+          "mean_ms": 0.6382288666666667,
+          "median_ms": 0.641975,
+          "minimum_ms": 0.489775,
+          "p10_ms": 0.49099180000000003,
+          "p90_ms": 0.72465
+        },
+        "variant": "packed"
+      },
+      "pair": 1,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.700275,
+          0.7649084,
+          0.8023415999999999,
+          0.8406166,
+          0.8153750000000001,
+          0.8598665999999999,
+          0.7677416,
+          0.8196166,
+          0.8002416,
+          0.7053084000000001,
+          0.8808668000000001,
+          0.7061166,
+          0.8864166000000001,
+          0.6048,
+          1.087175
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 1.087175,
+          "mean_ms": 0.80277776,
+          "median_ms": 0.8023415999999999,
+          "minimum_ms": 0.6048,
+          "p10_ms": 0.700275,
+          "p90_ms": 0.8808668000000001
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.6984665999999999,
+          0.6615418,
+          0.549275,
+          0.833675,
+          0.489275,
+          0.623,
+          0.7610916,
+          0.512975,
+          0.94445,
+          0.49392500000000006,
+          0.7447168,
+          0.6441916,
+          0.50085,
+          0.8029918,
+          0.5104168
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.94445,
+          "mean_ms": 0.6513894666666666,
+          "median_ms": 0.6441916,
+          "minimum_ms": 0.489275,
+          "p10_ms": 0.49392500000000006,
+          "p90_ms": 0.8029918
+        },
+        "variant": "packed"
+      },
+      "pair": 2,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.8304834,
+          0.7258,
+          0.745775,
+          0.821525,
+          0.8132417999999999,
+          0.8276749999999999,
+          0.8032418,
+          0.829725,
+          0.8287916,
+          0.8211831999999999,
+          0.8175000000000001,
+          0.79735,
+          0.6328168,
+          0.9129416000000001,
+          0.605975
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9129416000000001,
+          "mean_ms": 0.78760168,
+          "median_ms": 0.8175000000000001,
+          "minimum_ms": 0.605975,
+          "p10_ms": 0.6328168,
+          "p90_ms": 0.829725
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.5174166,
+          0.8346083999999999,
+          0.4989334,
+          0.6446168,
+          0.6993916,
+          0.49435840000000003,
+          0.8712,
+          0.4965918,
+          0.5031168,
+          0.8199082000000001,
+          0.519775,
+          0.6208166,
+          0.7386668000000001,
+          0.6148666,
+          0.8048667999999999
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8712,
+          "mean_ms": 0.6452755866666666,
+          "median_ms": 0.6208166,
+          "minimum_ms": 0.49435840000000003,
+          "p10_ms": 0.4965918,
+          "p90_ms": 0.8199082000000001
+        },
+        "variant": "packed"
+      },
+      "pair": 3,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.7171833999999999,
+          0.7748584000000001,
+          0.8230584000000001,
+          0.7209831999999999,
+          0.7644082,
+          0.818075,
+          0.7320832,
+          0.822425,
+          0.8091834,
+          0.822125,
+          0.6870834,
+          0.8788500000000001,
+          0.6069084,
+          0.91235,
+          0.6018082
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.91235,
+          "mean_ms": 0.7660922133333333,
+          "median_ms": 0.7748584000000001,
+          "minimum_ms": 0.6018082,
+          "p10_ms": 0.6069084,
+          "p90_ms": 0.8230584000000001
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.8805332,
+          0.4997416,
+          0.59475,
+          0.7309918,
+          0.5084334,
+          0.7213418,
+          0.6388,
+          0.5419584000000001,
+          0.8228332,
+          0.5194168,
+          0.7408666,
+          0.6684334,
+          0.5179584,
+          0.8988084000000001,
+          0.5237332
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8988084000000001,
+          "mean_ms": 0.6539066800000001,
+          "median_ms": 0.6388,
+          "minimum_ms": 0.4997416,
+          "p10_ms": 0.5084334,
+          "p90_ms": 0.8228332
+        },
+        "variant": "packed"
+      },
+      "pair": 4,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.912125,
+          0.9361416,
+          0.6774666,
+          0.7586582,
+          0.8230000000000001,
+          0.8515666,
+          0.7518665999999999,
+          0.7719,
+          0.8189916,
+          0.6727000000000001,
+          0.8783666,
+          0.634775,
+          0.8572749999999999,
+          0.6279,
+          0.8241666000000001
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9361416,
+          "mean_ms": 0.78645996,
+          "median_ms": 0.8189916,
+          "minimum_ms": 0.6279,
+          "p10_ms": 0.634775,
+          "p90_ms": 0.8783666
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.7600667999999999,
+          0.7233418,
+          0.5547834,
+          0.9199918,
+          0.4963082,
+          0.8269833999999999,
+          0.6790584,
+          0.5845334,
+          0.8318416,
+          0.5263668,
+          0.991,
+          0.5128166000000001,
+          0.8188416000000001,
+          0.7121834,
+          0.7427668
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.991,
+          "mean_ms": 0.7120589333333334,
+          "median_ms": 0.7233418,
+          "minimum_ms": 0.4963082,
+          "p10_ms": 0.5128166000000001,
+          "p90_ms": 0.8318416
+        },
+        "variant": "packed"
+      },
+      "pair": 5,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.682625,
+          0.8680249999999999,
+          0.67325,
+          0.9216918,
+          0.6144415999999999,
+          0.9933249999999999,
+          0.6028418,
+          1.0089668,
+          0.6040834,
+          0.7391084,
+          0.6211666,
+          0.780025,
+          0.7863916,
+          0.82065,
+          0.7952584
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 1.0089668,
+          "mean_ms": 0.7674566933333333,
+          "median_ms": 0.780025,
+          "minimum_ms": 0.6028418,
+          "p10_ms": 0.6040834,
+          "p90_ms": 0.9216918
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.7971250000000001,
+          0.4976166,
+          0.590275,
+          0.7417,
+          0.49177499999999996,
+          0.7658834,
+          0.5394834000000001,
+          0.6908334,
+          0.7753582,
+          0.5019334,
+          0.8140834,
+          0.49734160000000005,
+          0.5982999999999999,
+          0.8094417999999999,
+          0.5188334
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8140834,
+          "mean_ms": 0.6419989066666667,
+          "median_ms": 0.5982999999999999,
+          "minimum_ms": 0.49177499999999996,
+          "p10_ms": 0.49734160000000005,
+          "p90_ms": 0.7971250000000001
+        },
+        "variant": "packed"
+      },
+      "pair": 6,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.9854082,
+          0.6112832,
+          0.9377831999999999,
+          0.6643832,
+          0.8031333999999999,
+          0.7226916,
+          0.769325,
+          0.7455,
+          0.7510665999999999,
+          0.812275,
+          0.73855,
+          0.845175,
+          0.7956166,
+          0.8346584,
+          0.6851166
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9854082,
+          "mean_ms": 0.7801310666666667,
+          "median_ms": 0.769325,
+          "minimum_ms": 0.6112832,
+          "p10_ms": 0.6643832,
+          "p90_ms": 0.845175
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.49861659999999997,
+          0.9426332000000001,
+          0.50615,
+          0.6309918,
+          0.7741165999999999,
+          0.5359084000000001,
+          0.8279334,
+          0.5011584,
+          0.7177834,
+          0.6990666,
+          0.5262582,
+          0.8376082,
+          0.5142418,
+          0.6127916,
+          0.7569584
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9426332000000001,
+          "mean_ms": 0.65881444,
+          "median_ms": 0.6309918,
+          "minimum_ms": 0.49861659999999997,
+          "p10_ms": 0.5011584,
+          "p90_ms": 0.8279334
+        },
+        "variant": "packed"
+      },
+      "pair": 7,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.872325,
+          0.6114916,
+          0.8714831999999999,
+          0.6107082,
+          0.7523168,
+          0.7160084,
+          0.7400834,
+          0.8211584000000001,
+          0.6291249999999999,
+          0.9253168,
+          0.6119916,
+          0.882325,
+          0.6184000000000001,
+          0.8274334,
+          0.6199168
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9253168,
+          "mean_ms": 0.74067224,
+          "median_ms": 0.7400834,
+          "minimum_ms": 0.6107082,
+          "p10_ms": 0.6114916,
+          "p90_ms": 0.872325
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.5285166,
+          0.8399749999999999,
+          0.49602500000000005,
+          0.7243915999999999,
+          0.6479834,
+          0.5007334,
+          0.8102166000000001,
+          0.4904916,
+          0.7043668000000001,
+          0.7412834,
+          0.5009834,
+          0.7569418,
+          0.518875,
+          0.653575,
+          0.7898916
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8399749999999999,
+          "mean_ms": 0.6469500133333334,
+          "median_ms": 0.653575,
+          "minimum_ms": 0.4904916,
+          "p10_ms": 0.49602500000000005,
+          "p90_ms": 0.7898916
+        },
+        "variant": "packed"
+      },
+      "pair": 8,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.8963418000000001,
+          0.7129084,
+          0.9043749999999999,
+          0.609075,
+          0.7921166000000001,
+          0.7298334,
+          0.7510749999999999,
+          0.8042166,
+          0.8311582,
+          0.8031499999999999,
+          0.6962416,
+          0.8707916000000001,
+          0.6272418,
+          0.9257,
+          0.6029166
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9257,
+          "mean_ms": 0.7704761066666667,
+          "median_ms": 0.7921166000000001,
+          "minimum_ms": 0.6029166,
+          "p10_ms": 0.609075,
+          "p90_ms": 0.8963418000000001
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.49308319999999994,
+          0.7296666,
+          0.6500834,
+          0.5435668,
+          0.8651084000000001,
+          0.497025,
+          0.7525418,
+          0.6536,
+          0.674,
+          0.804475,
+          0.5016834,
+          0.6958333999999999,
+          0.608775,
+          0.4919334,
+          0.8668082
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8668082,
+          "mean_ms": 0.65521224,
+          "median_ms": 0.6536,
+          "minimum_ms": 0.4919334,
+          "p10_ms": 0.49308319999999994,
+          "p90_ms": 0.804475
+        },
+        "variant": "packed"
+      },
+      "pair": 9,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.7281831999999999,
+          0.8318666,
+          0.7794166,
+          0.8272334000000001,
+          0.8287416000000001,
+          0.7832832,
+          0.8427918,
+          0.7866166,
+          0.8296916,
+          0.7941499999999999,
+          0.6548834,
+          0.8809167999999999,
+          0.6272918,
+          1.0175916,
+          0.618725
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 1.0175916,
+          "mean_ms": 0.7887588799999999,
+          "median_ms": 0.7941499999999999,
+          "minimum_ms": 0.618725,
+          "p10_ms": 0.6272918,
+          "p90_ms": 0.8427918
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.6487834,
+          0.5281334,
+          0.8134750000000001,
+          0.4950582,
+          0.7271666,
+          0.6500084,
+          0.5595665999999999,
+          0.8330582,
+          0.5161084,
+          0.6679916,
+          0.6971582,
+          0.5349332,
+          0.8429667999999999,
+          0.4867584,
+          0.620725
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.8429667999999999,
+          "mean_ms": 0.6414594266666667,
+          "median_ms": 0.6487834,
+          "minimum_ms": 0.4867584,
+          "p10_ms": 0.4950582,
+          "p90_ms": 0.8134750000000001
+        },
+        "variant": "packed"
+      },
+      "pair": 10,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.702625,
+          0.7121918,
+          0.7296083999999999,
+          0.8220000000000001,
+          0.7010417999999999,
+          0.87355,
+          0.710375,
+          0.872075,
+          0.6058,
+          0.9382583999999999,
+          0.6106334,
+          0.726825,
+          0.7129418000000001,
+          0.6918,
+          0.8318584
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.9382583999999999,
+          "mean_ms": 0.7494389333333333,
+          "median_ms": 0.7129418000000001,
+          "minimum_ms": 0.6058,
+          "p10_ms": 0.6106334,
+          "p90_ms": 0.872075
+        },
+        "variant": "separate"
+      }
+    },
+    {
+      "packed_rowpair": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          0.642125,
+          0.56175,
+          0.8207916000000001,
+          0.5130916,
+          0.6551332000000001,
+          0.696275,
+          0.4932334,
+          0.748425,
+          0.494725,
+          0.4920166,
+          0.879725,
+          0.5083,
+          0.6143166,
+          0.7280584,
+          0.49422499999999997
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 0.879725,
+          "mean_ms": 0.62281276,
+          "median_ms": 0.6143166,
+          "minimum_ms": 0.4920166,
+          "p10_ms": 0.4932334,
+          "p90_ms": 0.748425
+        },
+        "variant": "packed"
+      },
+      "pair": 11,
+      "separate_stock": {
+        "device": {
+          "architecture": "applegpu_g15s",
+          "device_name": "Apple M3 Max",
+          "max_buffer_length": 41747087360,
+          "max_recommended_working_set_size": 55662788608,
+          "memory_size": 68719476736,
+          "resource_limit": 499000
+        },
+        "geometry": {
+          "bits": 8,
+          "group_size": 64,
+          "input_width": 7168,
+          "output_parts": [
+            [
+              "shared_gate",
+              3072
+            ],
+            [
+              "shared_up",
+              3072
+            ],
+            [
+              "router_gate",
+              896
+            ],
+            [
+              "routed_down",
+              3584
+            ]
+          ],
+          "output_width": 10624,
+          "width": 8
+        },
+        "output_sha256": "c0e862315aebc36e809fc6f4152ffa6b5dacc5b99ab5fe076e138696e3a6e519",
+        "protocol": {
+          "bank_count": 5,
+          "cache_resistant_distinct_weight_banks": true,
+          "dependency_serialized": true,
+          "measured_chains": 15,
+          "quantized_bytes_per_bank": 80912384,
+          "seed": 1626,
+          "warmup_chains": 4,
+          "weight_pool_bytes": 404561920
+        },
+        "samples_ms_per_front": [
+          1.009925,
+          0.6092166,
+          0.7940750000000001,
+          0.6162334,
+          0.81755,
+          0.6995666,
+          0.8164581999999999,
+          0.8521000000000001,
+          0.7437083999999999,
+          0.7985666,
+          0.7076667999999999,
+          0.8527583999999999,
+          0.6180334000000001,
+          0.919725,
+          0.615075
+        ],
+        "schema": "k3-w8-packed-front/v1",
+        "timing": {
+          "maximum_ms": 1.009925,
+          "mean_ms": 0.76471056,
+          "median_ms": 0.7940750000000001,
+          "minimum_ms": 0.6092166,
+          "p10_ms": 0.615075,
+          "p90_ms": 0.8527583999999999
+        },
+        "variant": "separate"
+      }
+    }
+  ],
+  "schema": "k3-w8-packed-front-paired/v1"
+}

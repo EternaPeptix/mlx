@@ -52,6 +52,15 @@
       D,                                                            \
       batched)
 
+#define instantiate_quantized_rowtile(name, type, group_size, bits, rows) \
+  instantiate_kernel(                                                    \
+      #name "_" #type "_gs_" #group_size "_b_" #bits "_m_" #rows,      \
+      name,                                                              \
+      type,                                                              \
+      group_size,                                                        \
+      bits,                                                              \
+      rows)
+
 #define instantiate_quantized_split_k(name, type, group_size, bits, split_k)     \
   instantiate_kernel(                                                            \
       #name "_" #type "_gs_" #group_size "_b_" #bits "_spk_" #split_k, \
@@ -156,3 +165,5 @@
   instantiate_quantized_groups(8)
 
 instantiate_quantized_all() // clang-format on
+
+instantiate_quantized_rowtile(affine_qmv_rowtile, bfloat16_t, 64, 8, 2)
