@@ -30,7 +30,8 @@ auto get_quantized_kernel_wrapped(
     int bits,
     Args... args) {
   std::string template_def;
-  std::string fname = ((mode == "affine") ? "affine_" : "fp_") + func;
+  bool is_affine = mode == "affine" || mode == "affine2";
+  std::string fname = (is_affine ? "affine_" : "fp_") + func;
   template_def = get_template_definition(
       name, fname, type, group_size, bits, std::forward<Args>(args)...);
   return get_quantized_kernel(d, name, template_def, mode);
@@ -1451,6 +1452,11 @@ void gather_qmv(
   kname.reserve(64);
   std::string type_string = get_type_string(x.dtype());
   bool fast = N % bn == 0 && K % qmv_fast_k_alignment(bits) == 0;
+  bool derive_affine2_bias = mode == "affine2";
+  if (derive_affine2_bias && !fast) {
+    throw std::runtime_error(
+        "[gather_qmm] affine2 requires the fast gather-QMV path.");
+  }
   concatenate(
       kname,
       mode + (fast ? "_gather_qmv_fast_" : "_gather_qmv_"),
@@ -1461,15 +1467,26 @@ void gather_qmv(
       bits,
       global_scale ? "_hgs" : "");
 
-  auto kernel = get_quantized_kernel_wrapped(
-      d,
-      kname,
-      (fast ? "gather_qmv_fast" : "gather_qmv"),
-      mode,
-      type_string,
-      group_size,
-      bits,
-      global_scale.has_value());
+  auto kernel = fast
+      ? get_quantized_kernel_wrapped(
+            d,
+            kname,
+            "gather_qmv_fast",
+            mode,
+            type_string,
+            group_size,
+            bits,
+            global_scale.has_value(),
+            derive_affine2_bias)
+      : get_quantized_kernel_wrapped(
+            d,
+            kname,
+            "gather_qmv",
+            mode,
+            type_string,
+            group_size,
+            bits,
+            global_scale.has_value());
 
   auto& compute_encoder = metal::get_command_encoder(s);
   compute_encoder.set_compute_pipeline_state(kernel);
@@ -1715,7 +1732,7 @@ void gather_qmm_rhs(
     metal::Device& d,
     const Stream& s,
     const std::string mode) {
-  if (metal::is_nax_available() && transpose &&
+  if (mode != "affine2" && metal::is_nax_available() && transpose &&
       (env::enable_tf32() || x_.dtype() != float32)) {
     return gather_qmm_rhs_nax(
         /* const array& x_ = */ x_,
@@ -2040,6 +2057,29 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
         group_size_,
         bits_,
         x.size() / K,
+        N,
+        K,
+        d,
+        s,
+        mode);
+    return;
+  }
+
+  // affine2 deliberately implements only the two K3 M=1 paths.  Keep it out
+  // of generic gather-QMM even if future vector-limit tuning would route M=1
+  // there.
+  if (mode_ == QuantizationMode::Affine2Derived) {
+    gather_qmv(
+        x,
+        w,
+        scales,
+        biases,
+        lhs_indices,
+        rhs_indices,
+        out,
+        group_size_,
+        bits_,
+        M,
         N,
         K,
         d,

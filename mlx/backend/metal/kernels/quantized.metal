@@ -95,6 +95,21 @@
       wn,                                                           \
       transpose)
 
+#define instantiate_gather_qmm_rhs_derived(func, name, type, group_size, bits, bm, bn, bk, wm, wn, transpose) \
+  instantiate_kernel(                                                                                         \
+      #name "_" #type "_gs_" #group_size "_b_" #bits "_bm_" #bm "_bn_" #bn "_bk_" #bk "_wm_" #wm "_wn_" #wn, \
+      func,                                                          \
+      type,                                                          \
+      group_size,                                                    \
+      bits,                                                          \
+      bm,                                                            \
+      bn,                                                            \
+      bk,                                                            \
+      wm,                                                            \
+      wn,                                                            \
+      transpose,                                                     \
+      true)
+
 #define instantiate_quantized_batched_wrap(name, type, group_size, bits) \
   instantiate_quantized_batched(name, type, group_size, bits, 1)      \
   instantiate_quantized_batched(name, type, group_size, bits, 0)
@@ -191,3 +206,24 @@
 instantiate_quantized_all() // clang-format on
 
 instantiate_quantized_rowtile(affine_qmv_rowtile, bfloat16_t, 64, 8, 2)
+
+instantiate_kernel(
+    "affine2_gather_qmv_fast_bfloat16_t_gs_128_b_2",
+    affine_gather_qmv_fast,
+    bfloat16_t,
+    128,
+    2,
+    false,
+    true)
+instantiate_gather_qmm_rhs_derived(
+    affine_gather_qmm_rhs,
+    affine2_gather_qmm_rhs_nt,
+    bfloat16_t,
+    128,
+    2,
+    16,
+    32,
+    32,
+    1,
+    2,
+    true)

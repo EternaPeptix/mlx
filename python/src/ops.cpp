@@ -4857,6 +4857,9 @@ void init_ops(nb::module_& m) {
               ``w`` in the quantized array. See supported values and defaults in the
               :ref:`table of quantization modes <quantize-modes>`. Default: ``None``.
             mode (str, optional): The quantization mode. Default: ``"affine"``.
+              ``"affine2"`` is an inference-only gather mode for
+              caller-validated BF16 2-bit/group-128 weights whose omitted bias
+              is exactly ``-2 * scale``.
             sorted_indices (bool, optional): May allow a faster implementation
               if the passed indices are sorted. Default: ``False``.
 

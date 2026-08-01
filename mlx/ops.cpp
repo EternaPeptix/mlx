@@ -4727,6 +4727,10 @@ std::pair<int, int> quantization_params_from_mode(
       default_group_size = 64;
       default_bits = 4;
       break;
+    case QuantizationMode::Affine2Derived:
+      default_group_size = 128;
+      default_bits = 2;
+      break;
     case QuantizationMode::Nvfp4:
       default_group_size = 16;
       default_bits = 4;
@@ -4757,6 +4761,29 @@ std::pair<Dtype, QuantizationMode> validate_mode_with_type(
     msg << "[" << tag << "] Only real floating types are supported but "
         << "output dtype == " << *out_type << ".";
     throw std::invalid_argument(msg.str());
+  }
+
+  if (qmode == QuantizationMode::Affine2Derived) {
+    if (tag != "gather_qmm") {
+      std::ostringstream msg;
+      msg << "[" << tag
+          << "] affine2 is supported only by gather_qmm inference.";
+      throw std::invalid_argument(msg.str());
+    }
+    if (biases) {
+      throw std::invalid_argument(
+          "[gather_qmm] Biases must be null for affine2 quantization.");
+    }
+    if (scales.dtype() != bfloat16) {
+      std::ostringstream msg;
+      msg << "[gather_qmm] affine2 scales must be bfloat16 but received "
+          << scales.dtype() << ".";
+      throw std::invalid_argument(msg.str());
+    }
+    if (out_type.has_value()) {
+      return {*out_type, qmode};
+    }
+    return {bfloat16, qmode};
   }
 
   if (qmode == QuantizationMode::Affine) {
@@ -5263,6 +5290,10 @@ std::vector<array> quantize(
     const std::optional<array>& global_scale /* = std::nullopt */,
     StreamOrDevice s /* = {} */) {
   auto qmode = string_to_quantization_mode(mode, "quantize");
+  if (qmode == QuantizationMode::Affine2Derived) {
+    throw std::invalid_argument(
+        "[quantize] affine2 is an inference-only gather_qmm mode.");
+  }
   auto [group_size, bits] =
       quantization_params_from_mode(qmode, group_size_, bits_);
   if (!issubdtype(w.dtype(), floating)) {
@@ -5614,6 +5645,10 @@ array gather_qmm(
     bool sorted_indices /* = false */,
     StreamOrDevice s /* = {} */) {
   if (!lhs_indices_ && !rhs_indices_) {
+    if (mode == "affine2") {
+      throw std::invalid_argument(
+          "[gather_qmm] affine2 requires matrix-level gather indices.");
+    }
     return quantized_matmul(
         x, w, scales, biases, transpose, group_size_, bits_, mode, s);
   }
@@ -5622,9 +5657,31 @@ array gather_qmm(
       validate_mode_with_type("gather_qmm", scales, biases, std::nullopt, mode);
   auto [group_size, bits] =
       quantization_params_from_mode(qmode, group_size_, bits_);
+  const bool derived_affine2 = qmode == QuantizationMode::Affine2Derived;
+  if (derived_affine2 &&
+      (to_stream(s).device != Device::gpu || !metal::is_available())) {
+    throw std::invalid_argument(
+        "[gather_qmm] affine2 is supported only by the Metal backend.");
+  }
+  if (x.ndim() < 2) {
+    std::ostringstream msg;
+    msg << "[gather_qmm] Non-quantized input must have at least two"
+        << " dimensions but got input with shape " << x.shape() << ".";
+    throw std::invalid_argument(msg.str());
+  }
+  if (derived_affine2 &&
+      (group_size != 128 || bits != 2 || !transpose || x.dtype() != bfloat16 ||
+       x.shape(-2) != 1)) {
+    throw std::invalid_argument(
+        "[gather_qmm] affine2 requires BF16 M=1 transposed affine 2-bit/group-128 inputs.");
+  }
   auto [w_inner_dims, w_outer_dims] = extract_quantized_matmul_dims(
       "gather_qmm", x, w, scales, biases, transpose, group_size, bits);
-  if (qmode == QuantizationMode::Affine) {
+  if (derived_affine2 && (w_inner_dims % 512 != 0 || w_outer_dims % 8 != 0)) {
+    throw std::invalid_argument(
+        "[gather_qmm] affine2 requires K divisible by 512 and N divisible by 8.");
+  }
+  if (qmode == QuantizationMode::Affine || derived_affine2) {
     out_type = promote_types(x.dtype(), out_type);
   } else {
     out_type = x.dtype();
@@ -5654,6 +5711,17 @@ array gather_qmm(
         std::move(w),
         astype(scales, out_type, s),
         astype(*biases, out_type, s),
+        std::move(lhs_indices),
+        std::move(rhs_indices)};
+  } else if (derived_affine2) {
+    // Keep the incumbent affine Metal ABI: slot 3 aliases the same scales
+    // allocation, and affine2 kernels treat that buffer as a scale alias.
+    auto typed_scales = astype(scales, out_type, s);
+    inputs = {
+        astype(x, out_type, s),
+        std::move(w),
+        typed_scales,
+        typed_scales,
         std::move(lhs_indices),
         std::move(rhs_indices)};
   } else {
