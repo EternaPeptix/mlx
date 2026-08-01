@@ -94,6 +94,132 @@ class TestFastSegmentedSDPA(mlx_tests.MLXTestCase):
         v1 = normal((1, 16, 16, 64))[:, :, 4:11, :]
         self.assert_attention_close((q, k0, v0, k1, v1), scale=0.125)
 
+    def test_k3_context_tile_and_split_boundaries(self):
+        context_lengths = (1, 24, 25, 26, 31, 32, 33, 120, 121, 122)
+        for context_length in context_lengths:
+            with self.subTest(context_length=context_length):
+                self.assert_attention_close(
+                    self.make_inputs(
+                        batch=1,
+                        query_heads=64,
+                        heads0=16,
+                        heads1=16,
+                        query_length=7,
+                        length0=context_length,
+                        length1=7,
+                        head_dim=64,
+                        value_dim=64,
+                        dtype=mx.bfloat16,
+                    ),
+                    scale=0.125,
+                )
+
+    def test_k3_adversarial_bank_dominance(self):
+        q = mx.ones((1, 64, 7, 64), dtype=mx.bfloat16)
+        k0 = mx.full((1, 16, 33, 64), 10.0, dtype=mx.bfloat16)
+        v0 = mx.full((1, 16, 33, 64), 7.0, dtype=mx.bfloat16)
+        k1 = mx.full((1, 16, 7, 64), -10.0, dtype=mx.bfloat16)
+        v1 = mx.full((1, 16, 7, 64), -11.0, dtype=mx.bfloat16)
+        output = mx.fast.segmented_scaled_dot_product_attention(
+            q, k0, v0, k1, v1, scale=0.125
+        )
+        expected = mx.full(output.shape, 7.0, dtype=mx.bfloat16)
+        mx.eval(output, expected)
+        self.assertTrue(mx.all(mx.isfinite(output)).item())
+        self.assertTrue(mx.allclose(output, expected, rtol=0.0, atol=0.0).item())
+
+    def test_k3_compile_and_vmap_transform_gates(self):
+        inputs = self.make_inputs(
+            batch=1,
+            query_heads=64,
+            heads0=16,
+            heads1=16,
+            query_length=7,
+            length0=33,
+            length1=7,
+            head_dim=64,
+            value_dim=64,
+            dtype=mx.bfloat16,
+        )
+
+        def segmented(*args):
+            return mx.fast.segmented_scaled_dot_product_attention(*args, scale=0.125)
+
+        eager = segmented(*inputs)
+        compiled = mx.compile(segmented)(*inputs)
+        batched_inputs = tuple(mx.stack((x, x * 0.5)) for x in inputs)
+        vmapped = mx.vmap(segmented)(*batched_inputs)
+        expected_vmapped = mx.stack(
+            (segmented(*inputs), segmented(*(x * 0.5 for x in inputs)))
+        )
+        mx.eval(eager, compiled, vmapped, expected_vmapped)
+        self.assertTrue(mx.allclose(compiled, eager, rtol=0.03, atol=0.03).item())
+        self.assertTrue(
+            mx.allclose(vmapped, expected_vmapped, rtol=0.03, atol=0.03).item()
+        )
+
+    def test_k3_training_uses_composite_fallback(self):
+        inputs = self.make_inputs(
+            batch=1,
+            query_heads=64,
+            heads0=16,
+            heads1=16,
+            query_length=7,
+            length0=9,
+            length1=7,
+            head_dim=64,
+            value_dim=64,
+            dtype=mx.bfloat16,
+        )
+        cotangent = mx.ones((1, 64, 7, 64), dtype=mx.bfloat16)
+
+        def segmented(*args):
+            return mx.fast.segmented_scaled_dot_product_attention(*args, scale=0.125)
+
+        output, gradients = mx.vjp(segmented, inputs, [cotangent])
+        mx.eval(*output, *gradients)
+        self.assertEqual(output[0].shape, cotangent.shape)
+        self.assertTrue(mx.all(mx.isfinite(output[0])).item())
+        for gradient, primal in zip(gradients, inputs):
+            self.assertEqual(gradient.shape, primal.shape)
+            self.assertTrue(mx.all(mx.isfinite(gradient)).item())
+
+    @unittest.skipUnless(mx.metal.is_available(), "Metal is not available")
+    def test_k3_allocator_delta_is_context_invariant(self):
+        fixed_workspace = 4 * 1 * 64 * 7 * (64 + 1 + 1) * 4
+        output_bytes = 1 * 64 * 7 * 64 * 2
+
+        def peak_delta(context_length):
+            inputs = tuple(
+                mx.zeros(shape, dtype=mx.bfloat16)
+                for shape in (
+                    (1, 64, 7, 64),
+                    (1, 16, context_length, 64),
+                    (1, 16, context_length, 64),
+                    (1, 16, 7, 64),
+                    (1, 16, 7, 64),
+                )
+            )
+            mx.eval(*inputs)
+            mx.synchronize()
+            mx.clear_cache()
+            baseline = mx.get_active_memory()
+            mx.reset_peak_memory()
+            output = mx.fast.segmented_scaled_dot_product_attention(
+                *inputs, scale=0.125
+            )
+            mx.eval(output)
+            mx.synchronize()
+            return mx.get_peak_memory() - baseline
+
+        small_delta = peak_delta(512)
+        large_delta = peak_delta(8192)
+        allocator_slack = 64 * 1024
+        expected = fixed_workspace + output_bytes
+        self.assertLessEqual(small_delta, expected + allocator_slack)
+        self.assertLessEqual(large_delta, expected + allocator_slack)
+        self.assertLessEqual(abs(large_delta - small_delta), allocator_slack)
+
     def test_explicit_cpu_stream(self):
         with mx.stream(mx.cpu):
             inputs = self.make_inputs(

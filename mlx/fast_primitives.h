@@ -310,6 +310,44 @@ class FactorizedScaledDotProductAttention : public Custom {
   bool has_arr_mask_;
 };
 
+class SegmentedScaledDotProductAttention : public Custom {
+ public:
+  SegmentedScaledDotProductAttention(
+      Stream stream,
+      std::function<std::vector<array>(std::vector<array>)> fallback,
+      float scale)
+      : Custom(stream, std::move(fallback)), scale_(scale) {}
+
+  static bool use_fallback(
+      const array& q,
+      const array& k0,
+      const array& v0,
+      const array& k1,
+      const array& v1,
+      float scale,
+      bool is_training,
+      Stream s);
+
+  void eval_cpu(const std::vector<array>& inputs, std::vector<array>& outputs)
+      override {
+    throw std::runtime_error("NYI");
+  }
+
+  void eval_gpu(const std::vector<array>& inputs, std::vector<array>& outputs)
+      override;
+
+  bool is_equivalent(const Primitive& other) const override;
+
+  DEFINE_NAME(SegmentedScaledDotProductAttention);
+  DEFINE_INPUT_OUTPUT_SHAPE()
+  auto state() const {
+    return std::make_tuple(nullptr, scale_);
+  }
+
+ private:
+  float scale_;
+};
+
 class ScaledDotProductAttentionVJP : public Custom {
  public:
   ScaledDotProductAttentionVJP(

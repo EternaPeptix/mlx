@@ -1178,45 +1178,62 @@ array segmented_scaled_dot_product_attention(
   auto k1 = astype(keys1, final_type, s);
   auto v1 = astype(values1, final_type, s);
 
-  // Normalize each bank independently, then combine the two normalized
-  // numerators with their exact partition functions. This is algebraically
-  // identical to concatenating the banks before softmax, but never constructs
-  // concatenated K or V arrays. Scores are float32 for precise softmax.
-  auto bank_attention =
-      [scale, n_q_heads, s](
-          const array& query, const array& keys, const array& values) {
-        const int n_kv_heads = keys.shape(-3);
-        const int n_repeats = n_q_heads / n_kv_heads;
-        auto q_bank = multiply(array(scale, query.dtype()), query, s);
-        auto k_bank = keys;
-        auto v_bank = values;
-        if (n_repeats > 1) {
-          q_bank = unflatten(q_bank, 1, {n_kv_heads, n_repeats}, s);
-          k_bank = expand_dims(k_bank, 2, s);
-          v_bank = expand_dims(v_bank, 2, s);
-        }
+  auto fallback = [scale, n_q_heads, final_type, s](
+                      const std::vector<array>& inputs) {
+    // Normalize each bank independently, then combine the two normalized
+    // numerators with their exact partition functions. This is algebraically
+    // identical to concatenating the banks before softmax, but never constructs
+    // concatenated K or V arrays. Scores are float32 for precise softmax.
+    auto bank_attention =
+        [scale, n_q_heads, s](
+            const array& query, const array& keys, const array& values) {
+          const int n_kv_heads = keys.shape(-3);
+          const int n_repeats = n_q_heads / n_kv_heads;
+          auto q_bank = multiply(array(scale, query.dtype()), query, s);
+          auto k_bank = keys;
+          auto v_bank = values;
+          if (n_repeats > 1) {
+            q_bank = unflatten(q_bank, 1, {n_kv_heads, n_repeats}, s);
+            k_bank = expand_dims(k_bank, 2, s);
+            v_bank = expand_dims(v_bank, 2, s);
+          }
 
-        auto scores = matmul(q_bank, swapaxes(k_bank, -1, -2, s), s);
-        scores = astype(scores, float32, s);
-        auto log_partition = logsumexp(scores, -1, true, s);
-        auto probabilities = exp(subtract(scores, log_partition, s), s);
-        auto output = matmul(probabilities, astype(v_bank, float32, s), s);
+          auto scores = matmul(q_bank, swapaxes(k_bank, -1, -2, s), s);
+          scores = astype(scores, float32, s);
+          auto log_partition = logsumexp(scores, -1, true, s);
+          auto probabilities = exp(subtract(scores, log_partition, s), s);
+          auto output = matmul(probabilities, astype(v_bank, float32, s), s);
 
-        if (n_repeats > 1) {
-          output = flatten(output, 1, 2, s);
-          log_partition = flatten(log_partition, 1, 2, s);
-        }
-        return std::pair<array, array>{output, log_partition};
-      };
+          if (n_repeats > 1) {
+            output = flatten(output, 1, 2, s);
+            log_partition = flatten(log_partition, 1, 2, s);
+          }
+          return std::pair<array, array>{output, log_partition};
+        };
 
-  auto [output0, log_partition0] = bank_attention(q, k0, v0);
-  auto [output1, log_partition1] = bank_attention(q, k1, v1);
-  auto log_partition = logaddexp(log_partition0, log_partition1, s);
-  auto weight0 = exp(subtract(log_partition0, log_partition, s), s);
-  auto weight1 = exp(subtract(log_partition1, log_partition, s), s);
-  auto output =
-      add(multiply(weight0, output0, s), multiply(weight1, output1, s), s);
-  return astype(output, final_type, s);
+    auto [output0, log_partition0] =
+        bank_attention(inputs[0], inputs[1], inputs[2]);
+    auto [output1, log_partition1] =
+        bank_attention(inputs[0], inputs[3], inputs[4]);
+    auto log_partition = logaddexp(log_partition0, log_partition1, s);
+    auto weight0 = exp(subtract(log_partition0, log_partition, s), s);
+    auto weight1 = exp(subtract(log_partition1, log_partition, s), s);
+    auto output =
+        add(multiply(weight0, output0, s), multiply(weight1, output1, s), s);
+    return std::vector<array>{astype(output, final_type, s)};
+  };
+
+  std::vector<array> inputs = {q, k0, v0, k1, v1};
+  const bool is_training = detail::in_grad_tracing();
+  if (!SegmentedScaledDotProductAttention::use_fallback(
+          q, k0, v0, k1, v1, scale, is_training, s)) {
+    Shape out_shape{q.shape(0), q.shape(1), q.shape(2), v0.shape(-1)};
+    auto primitive = std::make_shared<SegmentedScaledDotProductAttention>(
+        s, fallback, scale);
+    return array(
+        std::move(out_shape), final_type, primitive, std::move(inputs));
+  }
+  return fallback(std::move(inputs))[0];
 }
 
 std::vector<array> ScaledDotProductAttention::vjp(
@@ -1280,6 +1297,13 @@ bool FactorizedScaledDotProductAttention::is_equivalent(
   return scale0_ == a_other.scale0_ && scale1_ == a_other.scale1_ &&
       do_causal_ == a_other.do_causal_ &&
       has_arr_mask_ == a_other.has_arr_mask_;
+}
+
+bool SegmentedScaledDotProductAttention::is_equivalent(
+    const Primitive& other) const {
+  const SegmentedScaledDotProductAttention& a_other =
+      static_cast<const SegmentedScaledDotProductAttention&>(other);
+  return scale_ == a_other.scale_;
 }
 
 bool ScaledDotProductAttentionVJP::is_equivalent(const Primitive& other) const {

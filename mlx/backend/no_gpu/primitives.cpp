@@ -55,6 +55,20 @@ bool fast::FactorizedScaledDotProductAttention::use_fallback(
 
 NO_GPU_MULTI(fast::FactorizedScaledDotProductAttention)
 
+bool fast::SegmentedScaledDotProductAttention::use_fallback(
+    const array& q,
+    const array& k0,
+    const array& v0,
+    const array& k1,
+    const array& v1,
+    float scale,
+    bool is_training,
+    Stream s) {
+  return true;
+}
+
+NO_GPU_MULTI(fast::SegmentedScaledDotProductAttention)
+
 bool fast::ScaledDotProductAttentionVJP::use_fallback(
     const array& q,
     Stream s) {

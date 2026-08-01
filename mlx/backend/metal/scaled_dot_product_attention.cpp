@@ -732,6 +732,103 @@ void sdpa_vector_2pass(
   compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
 }
 
+struct SegmentedSDPAParams {
+  int32_t context_length;
+  int32_t noise_length;
+  size_t q_strides[3];
+  size_t k0_strides[3];
+  size_t v0_strides[3];
+  size_t k1_strides[3];
+  size_t v1_strides[3];
+  float scale;
+};
+
+void segmented_sdpa_bounded_metal(
+    const Stream& s,
+    metal::Device& d,
+    const array& q,
+    const array& k0,
+    const array& v0,
+    const array& k1,
+    const array& v1,
+    float scale,
+    array& out) {
+  constexpr int splits = 4;
+  constexpr int batch = 1;
+  constexpr int query_heads = 64;
+  constexpr int query_length = 7;
+  constexpr int head_dim = 64;
+  constexpr int kv_heads = 16;
+  constexpr int gqa_factor = 4;
+
+  array partial_out(
+      Shape{splits, batch, query_heads, query_length, head_dim},
+      float32,
+      nullptr,
+      {});
+  array partial_sum(
+      Shape{splits, batch, query_heads, query_length}, float32, nullptr, {});
+  array partial_max(
+      Shape{splits, batch, query_heads, query_length}, float32, nullptr, {});
+  partial_out.set_data(allocator::malloc(partial_out.nbytes()));
+  partial_sum.set_data(allocator::malloc(partial_sum.nbytes()));
+  partial_max.set_data(allocator::malloc(partial_max.nbytes()));
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  compute_encoder.add_temporary(partial_out);
+  compute_encoder.add_temporary(partial_sum);
+  compute_encoder.add_temporary(partial_max);
+
+  const SegmentedSDPAParams params{
+      static_cast<int32_t>(k0.shape(2)),
+      static_cast<int32_t>(k1.shape(2)),
+      {static_cast<size_t>(q.strides(0)),
+       static_cast<size_t>(q.strides(1)),
+       static_cast<size_t>(q.strides(2))},
+      {static_cast<size_t>(k0.strides(0)),
+       static_cast<size_t>(k0.strides(1)),
+       static_cast<size_t>(k0.strides(2))},
+      {static_cast<size_t>(v0.strides(0)),
+       static_cast<size_t>(v0.strides(1)),
+       static_cast<size_t>(v0.strides(2))},
+      {static_cast<size_t>(k1.strides(0)),
+       static_cast<size_t>(k1.strides(1)),
+       static_cast<size_t>(k1.strides(2))},
+      {static_cast<size_t>(v1.strides(0)),
+       static_cast<size_t>(v1.strides(1)),
+       static_cast<size_t>(v1.strides(2))},
+      scale};
+
+  std::string kernel_name = "segmented_sdpa_bf16_pass1";
+  auto kernel = d.get_kernel(kernel_name);
+  MTL::Size group_dims(32, gqa_factor, query_length);
+  MTL::Size grid_dims(kv_heads, splits, batch);
+  check_kernel_threadgroup_size(kernel, group_dims, kernel_name);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  compute_encoder.set_input_array(q, 0);
+  compute_encoder.set_input_array(k0, 1);
+  compute_encoder.set_input_array(v0, 2);
+  compute_encoder.set_input_array(k1, 3);
+  compute_encoder.set_input_array(v1, 4);
+  compute_encoder.set_output_array(partial_out, 5);
+  compute_encoder.set_output_array(partial_sum, 6);
+  compute_encoder.set_output_array(partial_max, 7);
+  compute_encoder.set_bytes(params, 8);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+
+  kernel_name = "segmented_sdpa_bf16_pass2";
+  kernel = d.get_kernel(kernel_name);
+  group_dims = MTL::Size(32, 1, 1);
+  grid_dims = MTL::Size(query_heads, query_length, batch);
+  check_kernel_threadgroup_size(kernel, group_dims, kernel_name);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  compute_encoder.set_input_array(partial_out, 0);
+  compute_encoder.set_input_array(partial_sum, 1);
+  compute_encoder.set_input_array(partial_max, 2);
+  compute_encoder.set_output_array(out, 3);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
 } // namespace
 
 bool FactorizedScaledDotProductAttention::use_fallback(
@@ -824,6 +921,63 @@ void FactorizedScaledDotProductAttention::eval_gpu(
 
   factorized_sdpa_full_metal(
       s, d, q0, k0, v, q1, k1, scale0_, scale1_, o, do_causal_, mask);
+}
+
+bool SegmentedScaledDotProductAttention::use_fallback(
+    const array& q,
+    const array& k0,
+    const array& v0,
+    const array& k1,
+    const array& v1,
+    float scale,
+    bool is_training,
+    Stream s) {
+  if (is_training || s.device == Device::cpu) {
+    return true;
+  }
+
+  const bool matching_bfloat16 = q.dtype() == bfloat16 &&
+      k0.dtype() == bfloat16 && v0.dtype() == bfloat16 &&
+      k1.dtype() == bfloat16 && v1.dtype() == bfloat16;
+  const bool query_geometry =
+      q.shape() == Shape{1, 64, 7, 64} && scale == 0.125f;
+  const bool context_geometry = k0.shape(0) == 1 && k0.shape(1) == 16 &&
+      k0.shape(2) >= 1 && k0.shape(2) <= 1048569 && k0.shape(3) == 64 &&
+      v0.shape() == k0.shape();
+  const bool noise_geometry =
+      k1.shape() == Shape{1, 16, 7, 64} && v1.shape() == k1.shape();
+  return !(
+      matching_bfloat16 && query_geometry && context_geometry &&
+      noise_geometry);
+}
+
+void SegmentedScaledDotProductAttention::eval_gpu(
+    const std::vector<array>& inputs,
+    std::vector<array>& outputs) {
+  auto& s = stream();
+  auto& d = metal::device(s.device);
+
+  std::vector<array> copies;
+  copies.reserve(inputs.size());
+  auto copy_unless_last_dimension_contiguous =
+      [&copies, &s](const array& input) -> const array& {
+    if (input.strides(-1) == 1) {
+      return input;
+    }
+    copies.push_back(contiguous_copy_gpu(input, s));
+    return copies.back();
+  };
+
+  const auto& q = copy_unless_last_dimension_contiguous(inputs[0]);
+  const auto& k0 = copy_unless_last_dimension_contiguous(inputs[1]);
+  const auto& v0 = copy_unless_last_dimension_contiguous(inputs[2]);
+  const auto& k1 = copy_unless_last_dimension_contiguous(inputs[3]);
+  const auto& v1 = copy_unless_last_dimension_contiguous(inputs[4]);
+  auto& out = outputs[0];
+  out.set_data(allocator::malloc(out.nbytes()));
+
+  segmented_sdpa_bounded_metal(s, d, q, k0, v0, k1, v1, scale_, out);
+  metal::get_command_encoder(s).add_temporaries(std::move(copies));
 }
 
 bool ScaledDotProductAttention::use_fallback(

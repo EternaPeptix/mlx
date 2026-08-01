@@ -639,6 +639,25 @@ void FactorizedScaledDotProductAttention::eval_gpu(
       "FactorizedScaledDotProductAttention has no CUDA implementation.");
 }
 
+bool SegmentedScaledDotProductAttention::use_fallback(
+    const array& q,
+    const array& k0,
+    const array& v0,
+    const array& k1,
+    const array& v1,
+    float scale,
+    bool is_training,
+    Stream s) {
+  return true;
+}
+
+void SegmentedScaledDotProductAttention::eval_gpu(
+    const std::vector<array>& inputs,
+    std::vector<array>& outputs) {
+  throw std::runtime_error(
+      "SegmentedScaledDotProductAttention has no CUDA implementation.");
+}
+
 bool ScaledDotProductAttentionVJP::use_fallback(const array& q, Stream s) {
   // The frontend adds a padding mask when sequence length is not a multiple of
   // tile size.
