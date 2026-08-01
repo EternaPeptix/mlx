@@ -95,7 +95,9 @@ Hardware: Apple M3 Max, 64 GiB, `applegpu_g15s`.
   `aa2e11efdfc33c3847c5594524e579199009931b`.
 - Current combined MLX-LM source with the separately gated exact B1/L8
   packed-front path:
-  `7971d43209f45d28305185f47c6283e79ce67600`.
+  `bf378e33831e745715a88418a44ce20ab1075b9b` (runtime sources unchanged
+  from `7971d43209f45d28305185f47c6283e79ce67600`; the child commit adds only
+  stronger exactness tests).
 - Checkpoint configuration SHA-256:
   `d041003554810a367bb600d18733976bdd21041bb46e75cc1e27c7b15fe034d0`.
 
