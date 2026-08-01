@@ -858,7 +858,8 @@ MTL::ComputePipelineState* get_quantized_kernel(
         metal::utils(),
         metal::gemm(),
         metal::quantized_utils(),
-        (mode == "affine") ? metal::quantized() : metal::fp_quantized(),
+        (mode == "affine" || mode == "affine2") ? metal::quantized()
+                                                : metal::fp_quantized(),
         template_def);
     return kernel_source;
   });
@@ -885,22 +886,37 @@ MTL::ComputePipelineState* get_gather_qmm_kernel(
     std::string kernel_source;
     concatenate(
         kernel_source, metal::utils(), metal::quantized_utils(), metal::gemm());
-    bool is_affine = mode == "affine";
+    bool is_affine = mode == "affine" || mode == "affine2";
+    bool derive_affine2_bias = mode == "affine2";
     concatenate(
         kernel_source,
         is_affine ? metal::quantized() : metal::fp_quantized(),
-        get_template_definition(
-            lib_name,
-            (is_affine ? "affine" : "fp") + std::string("_gather_qmm_rhs"),
-            get_type_string(x.dtype()),
-            group_size,
-            bits,
-            bm,
-            bn,
-            bk,
-            wm,
-            wn,
-            transpose));
+        derive_affine2_bias ? get_template_definition(
+                                  lib_name,
+                                  "affine_gather_qmm_rhs",
+                                  get_type_string(x.dtype()),
+                                  group_size,
+                                  bits,
+                                  bm,
+                                  bn,
+                                  bk,
+                                  wm,
+                                  wn,
+                                  transpose,
+                                  true)
+                            : get_template_definition(
+                                  lib_name,
+                                  (is_affine ? "affine" : "fp") +
+                                      std::string("_gather_qmm_rhs"),
+                                  get_type_string(x.dtype()),
+                                  group_size,
+                                  bits,
+                                  bm,
+                                  bn,
+                                  bk,
+                                  wm,
+                                  wn,
+                                  transpose));
     return kernel_source;
   });
   return d.get_kernel(kernel_name, lib, hash_name, func_consts);

@@ -3420,6 +3420,8 @@ std::string quantization_mode_to_string(QuantizationMode mode) {
   switch (mode) {
     case QuantizationMode::Affine:
       return "affine";
+    case QuantizationMode::Affine2Derived:
+      return "affine2";
     case QuantizationMode::Mxfp4:
       return "mxfp4";
     case QuantizationMode::Mxfp8:
@@ -3435,6 +3437,8 @@ QuantizationMode string_to_quantization_mode(
     std::string_view tag /* = "" */) {
   if (mode == "affine") {
     return QuantizationMode::Affine;
+  } else if (mode == "affine2") {
+    return QuantizationMode::Affine2Derived;
   } else if (mode == "mxfp4") {
     return QuantizationMode::Mxfp4;
   } else if (mode == "mxfp8") {
@@ -3647,6 +3651,11 @@ std::vector<array> GatherQMM::vjp(
     const std::vector<array>& cotangents,
     const std::vector<int>& argnums,
     const std::vector<array>&) {
+  if (mode_ == QuantizationMode::Affine2Derived) {
+    throw std::runtime_error(
+        "[GatherQMM::vjp] affine2 is an inference-only quantization mode.");
+  }
+
   std::vector<array> vjps;
 
   auto& cotan = cotangents[0];
@@ -3773,7 +3782,9 @@ std::vector<array> GatherQMM::jvp(
 bool GatherQMM::is_equivalent(const Primitive& other) const {
   const GatherQMM& qm_other = static_cast<const GatherQMM&>(other);
   return group_size_ == qm_other.group_size_ && bits_ == qm_other.bits_ &&
-      mode_ == qm_other.mode_ && transpose_ == qm_other.transpose_;
+      mode_ == qm_other.mode_ && transpose_ == qm_other.transpose_ &&
+      left_sorted_ == qm_other.left_sorted_ &&
+      right_sorted_ == qm_other.right_sorted_;
 }
 
 std::pair<std::vector<array>, std::vector<int>> RandomBits::vmap(

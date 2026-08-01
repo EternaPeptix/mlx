@@ -143,6 +143,11 @@ void QuantizedMatmul::eval_gpu(const std::vector<array>& inputs, array& out) {
 
 void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
   nvtx3::scoped_range r("GatherQMM::eval_gpu");
+  if (mode_ == QuantizationMode::Affine2Derived) {
+    throw std::runtime_error(
+        "[gather_qmm] affine2 is supported only by the Metal backend.");
+  }
+
   auto& s = stream();
   auto& encoder = cu::get_command_encoder(s);
 

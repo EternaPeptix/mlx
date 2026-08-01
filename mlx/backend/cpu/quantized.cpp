@@ -964,6 +964,11 @@ void QuantizedMatmul::eval_cpu(const std::vector<array>& inputs, array& out) {
 }
 
 void GatherQMM::eval_cpu(const std::vector<array>& inputs, array& out) {
+  if (mode_ == QuantizationMode::Affine2Derived) {
+    throw std::runtime_error(
+        "[gather_qmm] affine2 is supported only by the Metal backend.");
+  }
+
   auto& x_pre = inputs[0];
   auto& w_pre = inputs[1];
   auto& scales_pre = inputs[2];

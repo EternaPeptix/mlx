@@ -568,7 +568,8 @@ template <
     short reduction_dim,
     short tgp_size,
     short group_size,
-    short bits>
+    short bits,
+    bool derive_affine2_bias = false>
 struct QuantizedBlockLoader {
   static_assert(
       BCOLS <= group_size,
@@ -631,7 +632,12 @@ struct QuantizedBlockLoader {
     }
 
     T scale = *scales;
-    T bias = *biases;
+    T bias;
+    if constexpr (derive_affine2_bias) {
+      bias = static_cast<T>(-2.0f * *biases);
+    } else {
+      bias = *biases;
+    }
     for (int i = 0; i < n_reads; i++) {
       dequantize<T, pack_factor, bits>(
           src + i * bytes_per_pack, scale, bias, dst + i * pack_factor);
@@ -658,7 +664,12 @@ struct QuantizedBlockLoader {
     }
 
     T scale = *scales;
-    T bias = *biases;
+    T bias;
+    if constexpr (derive_affine2_bias) {
+      bias = static_cast<T>(-2.0f * *biases);
+    } else {
+      bias = *biases;
+    }
     for (int i = 0; i < n_reads; i++) {
       dequantize<T, pack_factor, bits>(
           (device uint8_t*)(src + i * bytes_per_pack),
@@ -746,7 +757,11 @@ METAL_FUNC void qmv_quad_impl(
   }
 }
 
-template <typename T, int group_size, int bits>
+template <
+    typename T,
+    int group_size,
+    int bits,
+    bool derive_affine2_bias = false>
 METAL_FUNC void qmv_fast_impl(
     const device uint32_t* w,
     const device T* scales,
@@ -795,7 +810,12 @@ METAL_FUNC void qmv_fast_impl(
       const device T* bl = biases + row * in_vec_size_g;
 
       U s = sl[0];
-      U b = bl[0];
+      U b;
+      if constexpr (derive_affine2_bias) {
+        b = -2.0f * s;
+      } else {
+        b = bl[0];
+      }
       result[row] += qdot<U, values_per_thread, bits>(wl, x_thread, s, b, sum);
     }
 
@@ -2033,7 +2053,11 @@ template <
       w, scales, biases, x, y, Xs, Ws, K, N, M, tid, lid, simd_gid, simd_lid);
 }
 
-template <typename T, int group_size, int bits>
+template <
+    typename T,
+    int group_size,
+    int bits,
+    bool derive_affine2_bias = false>
 [[kernel]] void affine_gather_qmv_fast(
     const device uint32_t* w [[buffer(0)]],
     const device T* scales [[buffer(1)]],
@@ -2082,7 +2106,7 @@ template <typename T, int group_size, int bits>
       s_strides,
       b_strides,
       tid);
-  qmv_fast_impl<T, group_size, bits>(
+  qmv_fast_impl<T, group_size, bits, derive_affine2_bias>(
       w,
       scales,
       biases,
@@ -2378,7 +2402,8 @@ template <
     int BK,
     int WM,
     int WN,
-    bool transpose>
+    bool transpose,
+    bool derive_affine2_bias = false>
 [[kernel]] void affine_gather_qmm_rhs(
     const device T* x [[buffer(0)]],
     const device uint32_t* w [[buffer(1)]],
@@ -2419,7 +2444,8 @@ template <
       transpose,
       WM * WN * SIMD_SIZE,
       group_size,
-      bits>;
+      bits,
+      derive_affine2_bias>;
 
   threadgroup T Xs[BM * BK_padded];
   threadgroup T Ws[transpose ? BN * BK_padded : BK * BN_padded];
