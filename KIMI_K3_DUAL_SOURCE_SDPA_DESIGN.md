@@ -1,13 +1,14 @@
 # Kimi K3 dual-source Steel SDPA design
 
-Status: Stage 2 bounded-memory Metal specialization implemented; model wiring
-remains default-off and belongs to Stage 3.
+Status: Stage 2 bounded-memory Metal specialization implemented. Default-off
+Stage 3 model wiring has passed controlled two-M3-Ultra TP2 validation through
+128K context.
 
-This branch is rooted at the accepted MLX runtime commit `57b87fe`. It does
-not alter an existing attention path, expose a misleading materializing API,
-or claim a speedup. It records the smallest production implementation that
-removes Kimi K3's context-sized RoPE score tensor while preserving the fast
-128-dimensional prefill path.
+This branch is rooted at the accepted MLX runtime commit `21d51838`. It does
+not alter an existing attention path or expose a misleading materializing API.
+It records the smallest production implementation that removes Kimi K3's
+context-sized RoPE score tensor while preserving the fast 128-dimensional
+prefill path.
 
 ## Stage 2 implementation evidence
 
@@ -24,6 +25,40 @@ test measures the allocation delta after materializing inputs: it is exactly
 the 393,216-byte output for both K=512 and K=4096 at B=1, H=48, Q=32. The
 delta therefore has zero measured K slope and is far below one 12 MiB BF16
 `[1,48,32,4096]` score tensor.
+
+## Stage 3 model and fleet evidence
+
+The MLX-LM integration remains separately guarded by
+`MLX_LM_KIMI_K3_FACTORIZED_SDPA_PREFILL`; the global default is off. The exact
+MLX build at `4db34b040a29adf803c2c45e677d6cf8e1b855f3` passed nine focused
+tests and 24 subtests on an M3 Ultra. The two deployed Macs used byte-identical
+artifacts; the core extension SHA-256 was
+`168412383db933aa0f26d3fdf73b1b2bba7affedbacc8eecc98377236d806b02`.
+
+Steady-state primitive timings established a long-context crossover:
+
+| Query / context | Factorized | Materialized incumbent | Change | Candidate peak allocation |
+| --- | ---: | ---: | ---: | ---: |
+| Q256 / K8192 | 4.5135 ms | 4.1810 ms | -7.37% | 3 MiB vs 196.5 MiB |
+| Q2048 / K32768 | 110.904 ms | 124.160 ms | +11.95% | 24 MiB vs about 6.04 GiB |
+| Q4096 / K32768 | 216.961 ms | 247.703 ms | +14.17% | 48 MiB vs about 12.07 GiB |
+
+A controlled TP2 A/B/A/B at 32K retained 148.9216 prompt tok/s for the
+materialized control and 152.1070 for factorized Q4096, a 2.14% gain with
+12.747 GB less peak memory. The high-signal 128K run placed the candidate
+first from a cold state and the control second from a warmed state:
+
+| 128K arm | Prompt tok/s | Elapsed | Peak memory |
+| --- | ---: | ---: | ---: |
+| Factorized Q4096, cold first | **112.6089** | 1163.9579 s | 411.0472 GB |
+| Materialized Q2048, warmed second | 100.9810 | 1297.9872 s | 430.4506 GB |
+
+The conservative ordering still produced an 11.51% throughput gain, saved
+134.0293 seconds, and reduced peak memory by 19.403 GB. Every arm emitted the
+same completion digest,
+`bdd05581bc1ce6825e3516113220f771d7b53b0cadce5550ed883587b4681d03`;
+no OOM or fallback occurred. This supports promotion as a long-prefill tier,
+not as a universal replacement for the faster short-context incumbent.
 
 ## Decision
 
@@ -69,9 +104,10 @@ mode for the 1M-context memory envelope.
 
 ### Accepted MLX core
 
-`57b87fe` changes only the gather index cache relative to its parent. The
-Steel SDPA implementation is inherited from the same accepted runtime used by
-the current Kimi K3 deployment. In particular:
+`21d51838` is the accepted v8 runtime base used for this promotion. The
+factorized API and fallback are isolated in `7a7332f2`; the fused Metal
+implementation, tests, and this evidence document are isolated in `4db34b04`.
+The inherited Steel SDPA behavior relevant to the comparison is:
 
 - `ScaledDotProductAttention::use_fallback` routes full attention only for
   query length greater than eight and equal query/value head dimensions.
@@ -335,8 +371,9 @@ Tests/benchmark:
 
 - `python/tests/test_fast_factorized_sdpa.py`: API, fallback, Metal, GQA,
   masking, layout, and error contracts.
-- `benchmarks/python/kimi_k3_factorized_sdpa.py`: isolated K3 geometry,
-  allocator trace, and scaling report. Do not place model policy in MLX core.
+- external steady-state M3 Ultra screens cover the production K3 geometry,
+  allocator slope, and scaling crossover; model policy remains outside MLX
+  core.
 
 MLX-LM follow-up, based on `8bda648`:
 
@@ -413,6 +450,7 @@ work to generalize:
 2. Land the separate D128+D64 Metal kernel with independent scales and prove
    allocation slope plus synthetic correctness.
 3. Wire default-off Kimi K3 expanded-factorized prefill and run model gates.
+   Completed through the controlled 128K TP2 gate above.
 4. Tune BQ/head sharing only from counters and timing.
 5. Add a D512+D64 one-KV-head Steel capacity specialization.
 6. Add tile-local affine 8-bit latent/RoPE dequantization; never dequantize a
