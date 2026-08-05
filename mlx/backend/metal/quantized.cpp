@@ -1423,11 +1423,12 @@ void gather_qmm_rhs(
 
   // The sorted K3 short-prefill path often has short expert runs. BM=8 reduces
   // padded expert-row work relative to the generic BM=16 kernel, but loses
-  // weight reuse once the runs grow. Real K3 weights establish a crossover by
-  // 16K routed rows, so fail closed to BM16 above the 8K-row winning tier.
+  // weight reuse once the runs grow. Real K3 weights retain a gain through
+  // 12K routed rows and establish a crossover by 16K, so fail closed to BM16
+  // above the measured winning tier.
   const bool use_k3_affine2_bm8 = k3_affine2_gather_bm8_enabled() &&
       mode == "affine2" && transpose && group_size == 128 && bits == 2 &&
-      x.dtype() == bfloat16 && M >= 512 && M <= 8192;
+      x.dtype() == bfloat16 && M >= 512 && M <= 12288;
   int bm = use_k3_affine2_bm8 ? 8 : 16;
   int bn = 32, bk = 32;
   int wm = 1, wn = 2;
