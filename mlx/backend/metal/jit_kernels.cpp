@@ -1055,7 +1055,8 @@ MTL::ComputePipelineState* get_gather_qmm_kernel(
     int bk,
     int wm,
     int wn,
-    bool transpose) {
+    bool transpose,
+    bool task_scheduled) {
   const auto& lib_name = kernel_name;
   auto lib = d.get_library(lib_name, [&]() {
     std::string kernel_source;
@@ -1068,7 +1069,9 @@ MTL::ComputePipelineState* get_gather_qmm_kernel(
         is_affine ? metal::quantized() : metal::fp_quantized(),
         derive_affine2_bias ? get_template_definition(
                                   lib_name,
-                                  "affine_gather_qmm_rhs",
+                                  task_scheduled
+                                      ? "affine_gather_qmm_rhs_tasks"
+                                      : "affine_gather_qmm_rhs",
                                   get_type_string(x.dtype()),
                                   group_size,
                                   bits,

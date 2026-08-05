@@ -413,6 +413,25 @@ void CommandEncoder::dispatch_threadgroups(
   get_command_encoder()->dispatchThreadgroups(grid_dims, group_dims);
 }
 
+void CommandEncoder::dispatch_threadgroups_indirect(
+    const array& grid_dims,
+    size_t offset,
+    MTL::Size group_dims) {
+  if (all_inputs_.insert(grid_dims.buffer().ptr()).second) {
+    buffer_sizes_ += grid_dims.data_size();
+  }
+  auto r_buf = static_cast<MTL::Resource*>(
+      const_cast<void*>(grid_dims.buffer().ptr()));
+  needs_barrier_ =
+      needs_barrier_ | (prev_outputs_.find(r_buf) != prev_outputs_.end());
+  maybeInsertBarrier();
+  buffer_ops_++;
+  auto dims_buf =
+      static_cast<const MTL::Buffer*>(grid_dims.buffer().ptr());
+  get_command_encoder()->dispatchThreadgroups(
+      dims_buf, grid_dims.offset() + offset, group_dims);
+}
+
 void CommandEncoder::dispatch_threads(
     MTL::Size grid_dims,
     MTL::Size group_dims) {
