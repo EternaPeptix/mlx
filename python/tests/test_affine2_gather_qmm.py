@@ -136,6 +136,43 @@ class TestAffine2GatherQMM(unittest.TestCase):
         mx.eval(expected, actual)
         self.assertTrue(mx.array_equal(expected, actual).item())
 
+    @unittest.skipUnless(mx.metal.is_available(), "requires Metal")
+    def test_large_imbalanced_sorted_gather_qmm_rhs_is_bit_exact(self):
+        # With MLX_METAL_K3_AFFINE2_GATHER_BM8=1 this exercises the opt-in
+        # prefill tile on deliberately uneven expert runs, including runs that
+        # cross both 8- and 16-row boundaries.
+        counts = [3, 5, 9, 15, 17, 31, 127, 305]
+        batch = sum(counts)
+        x, qw, scales, biases, _ = self._inputs(
+            batch, experts=len(counts), out_features=40
+        )
+        rhs_indices = mx.concatenate(
+            [mx.full((count,), expert) for expert, count in enumerate(counts)]
+        )
+        expected = mx.gather_qmm(
+            x,
+            qw,
+            scales,
+            biases,
+            rhs_indices=rhs_indices,
+            group_size=128,
+            bits=2,
+            mode="affine",
+            sorted_indices=True,
+        )
+        actual = mx.gather_qmm(
+            x,
+            qw,
+            scales,
+            rhs_indices=rhs_indices,
+            group_size=128,
+            bits=2,
+            mode="affine2",
+            sorted_indices=True,
+        )
+        mx.eval(expected, actual)
+        self.assertTrue(mx.array_equal(expected, actual).item())
+
     def test_invalid_contracts_fail_closed(self):
         x, qw, scales, biases, rhs_indices = self._inputs(8)
         common = dict(rhs_indices=rhs_indices, group_size=128, bits=2, mode="affine2")
