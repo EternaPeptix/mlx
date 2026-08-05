@@ -344,6 +344,21 @@ bool k3_affine2_gather_bm8_enabled() {
   return enabled;
 }
 
+bool k3_affine2_expert_tasks_enabled() {
+  // Keep this switch request-dynamic so a loaded TP2 model can run a causal
+  // A/B/A/B prefill bracket. The shape guard at the call site runs first, so
+  // one-token decode never pays for the environment lookup.
+  const char* value = std::getenv("MLX_METAL_K3_AFFINE2_EXPERT_TASKS");
+  if (value == nullptr || std::string(value) == "0") {
+    return false;
+  }
+  if (std::string(value) == "1") {
+    return true;
+  }
+  throw std::invalid_argument(
+      "MLX_METAL_K3_AFFINE2_EXPERT_TASKS must be exactly 0 or 1");
+}
+
 bool is_k3_affine8_rowtile_shape(int K, int N) {
   return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
@@ -1429,11 +1444,19 @@ void gather_qmm_rhs(
   const bool use_k3_affine2_bm8 = k3_affine2_gather_bm8_enabled() &&
       mode == "affine2" && transpose && group_size == 128 && bits == 2 &&
       x.dtype() == bfloat16 && M >= 512 && M <= 12288;
+  // Real K3 routes win consistently from 4K through 123,264 routed rows.
+  // The exactly aligned 131,072-row case regresses, so retain the generic
+  // kernel at and above that measured boundary.
+  const bool use_k3_affine2_expert_tasks =
+      mode == "affine2" && transpose && group_size == 128 && bits == 2 &&
+      x.dtype() == bfloat16 && M >= 4096 && M < 131072 &&
+      k3_affine2_expert_tasks_enabled();
   int bm = use_k3_affine2_bm8 ? 8 : 16;
   int bn = 32, bk = 32;
   int wm = 1, wn = 2;
 
-  const bool align_M = (M % bm) == 0;
+  // Expert tasks can end at any row within BM, even when M itself is aligned.
+  const bool align_M = !use_k3_affine2_expert_tasks && (M % bm) == 0;
   const bool align_N = (N % bn) == 0;
   const bool align_K = (K % bk) == 0;
 
@@ -1443,7 +1466,10 @@ void gather_qmm_rhs(
   std::string type_string = get_type_string(x.dtype());
   concatenate(
       kname,
-      mode + (transpose ? "_gather_qmm_rhs_nt_" : "_gather_qmm_rhs_nn_"),
+      mode +
+          (use_k3_affine2_expert_tasks
+               ? "_gather_qmm_rhs_tasks_nt_"
+               : (transpose ? "_gather_qmm_rhs_nt_" : "_gather_qmm_rhs_nn_")),
       type_string,
       "_gs_",
       group_size,
@@ -1479,8 +1505,65 @@ void gather_qmm_rhs(
       "_align_K_",
       align_K ? 't' : 'n');
 
-  // Get and set the kernel
+  // Build a compact device-side table of expert-aligned BM blocks.  The
+  // scheduler also writes Metal's uint3 indirect-dispatch dimensions, so the
+  // QMM launches exactly the populated tasks without a host readback.
   auto& compute_encoder = metal::get_command_encoder(s);
+  std::optional<array> task_count;
+  std::optional<array> task_starts;
+  std::optional<array> task_lengths;
+  std::optional<array> task_experts;
+  uint32_t task_capacity = 0;
+  if (use_k3_affine2_expert_tasks) {
+    const uint32_t max_active_experts =
+        std::min<uint32_t>(M, static_cast<uint32_t>(w.shape(0)));
+    task_capacity =
+        (M + max_active_experts * (bm - 1) + bm - 1) / bm;
+    task_count.emplace(Shape{3}, uint32, nullptr, std::vector<array>{});
+    task_starts.emplace(
+        Shape{static_cast<ShapeElem>(task_capacity)},
+        uint32,
+        nullptr,
+        std::vector<array>{});
+    task_lengths.emplace(
+        Shape{static_cast<ShapeElem>(task_capacity)},
+        uint32,
+        nullptr,
+        std::vector<array>{});
+    task_experts.emplace(
+        Shape{static_cast<ShapeElem>(task_capacity)},
+        uint32,
+        nullptr,
+        std::vector<array>{});
+    task_count->set_data(allocator::malloc(task_count->nbytes()));
+    task_starts->set_data(allocator::malloc(task_starts->nbytes()));
+    task_lengths->set_data(allocator::malloc(task_lengths->nbytes()));
+    task_experts->set_data(allocator::malloc(task_experts->nbytes()));
+
+    array zero = array(0, uint32);
+    fill_gpu(zero, *task_count, s);
+    compute_encoder.add_temporary(zero);
+
+    auto schedule_kernel = d.get_kernel("k3_affine2_build_expert_tasks");
+    compute_encoder.set_compute_pipeline_state(schedule_kernel);
+    int schedule_arg = 0;
+    compute_encoder.set_input_array(indices, schedule_arg++);
+    compute_encoder.set_output_array(*task_count, schedule_arg++);
+    compute_encoder.set_output_array(*task_starts, schedule_arg++);
+    compute_encoder.set_output_array(*task_lengths, schedule_arg++);
+    compute_encoder.set_output_array(*task_experts, schedule_arg++);
+    compute_encoder.set_bytes(static_cast<uint32_t>(M), schedule_arg++);
+    compute_encoder.set_bytes(static_cast<uint32_t>(bm), schedule_arg++);
+    compute_encoder.set_bytes(task_capacity, schedule_arg++);
+    compute_encoder.set_bytes(
+        static_cast<uint32_t>((N + bn - 1) / bn), schedule_arg++);
+    const auto schedule_group = std::min<NS::UInteger>(
+        256, schedule_kernel->maxTotalThreadsPerThreadgroup());
+    compute_encoder.dispatch_threads(
+        MTL::Size(M, 1, 1), MTL::Size(schedule_group, 1, 1));
+  }
+
+  // Get and set the QMM kernel.
   auto kernel = get_gather_qmm_kernel(
       d,
       kname,
@@ -1495,11 +1578,15 @@ void gather_qmm_rhs(
       bk,
       wm,
       wn,
-      transpose);
+      transpose,
+      use_k3_affine2_expert_tasks);
   compute_encoder.set_compute_pipeline_state(kernel);
 
   MTL::Size group_dims(32, wn, wm);
-  MTL::Size grid_dims((N + bn - 1) / bn, (M + bm - 1) / bm, 1);
+  MTL::Size grid_dims(
+      (N + bn - 1) / bn,
+      use_k3_affine2_expert_tasks ? task_capacity : (M + bm - 1) / bm,
+      1);
 
   int c = 0;
   compute_encoder.set_input_array(x, c++);
@@ -1509,13 +1596,33 @@ void gather_qmm_rhs(
     array biases = ensure_row_contiguous(*biases_, d, s);
     compute_encoder.set_input_array(biases, c++);
   }
-  compute_encoder.set_input_array(indices, c++);
-  compute_encoder.set_output_array(out, c++);
-  compute_encoder.set_bytes(M, c++);
-  compute_encoder.set_bytes(N, c++);
-  compute_encoder.set_bytes(K, c++);
+  if (use_k3_affine2_expert_tasks) {
+    compute_encoder.set_input_array(*task_starts, c++);
+    compute_encoder.set_input_array(*task_lengths, c++);
+    compute_encoder.set_input_array(*task_experts, c++);
+    compute_encoder.set_input_array(*task_count, c++);
+    compute_encoder.set_output_array(out, c++);
+    compute_encoder.set_bytes(M, c++);
+    compute_encoder.set_bytes(N, c++);
+    compute_encoder.set_bytes(K, c++);
+    compute_encoder.add_temporary(*task_count);
+    compute_encoder.add_temporary(*task_starts);
+    compute_encoder.add_temporary(*task_lengths);
+    compute_encoder.add_temporary(*task_experts);
+  } else {
+    compute_encoder.set_input_array(indices, c++);
+    compute_encoder.set_output_array(out, c++);
+    compute_encoder.set_bytes(M, c++);
+    compute_encoder.set_bytes(N, c++);
+    compute_encoder.set_bytes(K, c++);
+  }
 
-  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+  if (use_k3_affine2_expert_tasks) {
+    compute_encoder.dispatch_threadgroups_indirect(
+        *task_count, 0, group_dims);
+  } else {
+    compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+  }
 }
 
 void dispatch_qmv(

@@ -173,6 +173,93 @@ class TestAffine2GatherQMM(unittest.TestCase):
         mx.eval(expected, actual)
         self.assertTrue(mx.array_equal(expected, actual).item())
 
+    @unittest.skipUnless(mx.metal.is_available(), "requires Metal")
+    def test_expert_task_bm8_and_bm16_are_bit_exact(self):
+        # With both K3 opt-in flags enabled, 4096 routed rows selects the BM8
+        # task kernel and 16384 routed rows selects its BM16 counterpart.
+        for counts in (
+            [257, 383, 521, 719, 997, 1219],
+            [1001, 2003, 3007, 4001, 5003, 1369],
+        ):
+            with self.subTest(batch=sum(counts)):
+                batch = sum(counts)
+                x, qw, scales, biases, _ = self._inputs(
+                    batch, experts=len(counts), out_features=40
+                )
+                rhs_indices = mx.concatenate(
+                    [
+                        mx.full((count,), expert)
+                        for expert, count in enumerate(counts)
+                    ]
+                )
+                expected = mx.gather_qmm(
+                    x,
+                    qw,
+                    scales,
+                    biases,
+                    rhs_indices=rhs_indices,
+                    group_size=128,
+                    bits=2,
+                    mode="affine",
+                    sorted_indices=True,
+                )
+                actual = mx.gather_qmm(
+                    x,
+                    qw,
+                    scales,
+                    rhs_indices=rhs_indices,
+                    group_size=128,
+                    bits=2,
+                    mode="affine2",
+                    sorted_indices=True,
+                )
+                mx.eval(expected, actual)
+                self.assertTrue(mx.array_equal(expected, actual).item())
+
+    @unittest.skipUnless(mx.metal.is_available(), "requires Metal")
+    def test_expert_task_switch_is_request_dynamic(self):
+        env_name = "MLX_METAL_K3_AFFINE2_EXPERT_TASKS"
+        original = os.environ.get(env_name)
+        counts = [257, 383, 521, 719, 997, 1219]
+        batch = sum(counts)
+        x, qw, scales, _, _ = self._inputs(
+            batch, experts=len(counts), out_features=40
+        )
+        rhs_indices = mx.concatenate(
+            [mx.full((count,), expert) for expert, count in enumerate(counts)]
+        )
+
+        def affine2():
+            return mx.gather_qmm(
+                x,
+                qw,
+                scales,
+                rhs_indices=rhs_indices,
+                group_size=128,
+                bits=2,
+                mode="affine2",
+                sorted_indices=True,
+            )
+
+        try:
+            os.environ[env_name] = "invalid"
+            with self.assertRaises(ValueError):
+                mx.eval(affine2())
+
+            os.environ[env_name] = "0"
+            control = affine2()
+            mx.eval(control)
+
+            os.environ[env_name] = "1"
+            candidate = affine2()
+            mx.eval(candidate)
+            self.assertTrue(mx.array_equal(control, candidate).item())
+        finally:
+            if original is None:
+                os.environ.pop(env_name, None)
+            else:
+                os.environ[env_name] = original
+
     def test_invalid_contracts_fail_closed(self):
         x, qw, scales, biases, rhs_indices = self._inputs(8)
         common = dict(rhs_indices=rhs_indices, group_size=128, bits=2, mode="affine2")

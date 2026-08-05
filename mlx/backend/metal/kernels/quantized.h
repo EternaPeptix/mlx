@@ -2591,6 +2591,193 @@ template <
   }
 }
 
+// Build one compact task for every BM-row block within an expert run.  The
+// input indices are already sorted by mlx-lm.  Each expert-run leader scans its
+// run and claims a compact task range with one atomic, keeping construction
+// parallel while the indirect QMM launch avoids a host readback and empty task
+// groups.
+[[kernel]] void k3_affine2_build_expert_tasks(
+    const device uint32_t* indices [[buffer(0)]],
+    device atomic_uint* task_grid [[buffer(1)]],
+    device uint32_t* task_starts [[buffer(2)]],
+    device uint32_t* task_lengths [[buffer(3)]],
+    device uint32_t* task_experts [[buffer(4)]],
+    const constant uint32_t& M [[buffer(5)]],
+    const constant uint32_t& BM [[buffer(6)]],
+    const constant uint32_t& task_capacity [[buffer(7)]],
+    const constant uint32_t& groups_x [[buffer(8)]],
+    uint32_t row [[thread_position_in_grid]]) {
+  if (row >= M) {
+    return;
+  }
+  const uint32_t expert = indices[row];
+  if (row > 0 && indices[row - 1] == expert) {
+    return;
+  }
+
+  uint32_t end = row + 1;
+  while (end < M && indices[end] == expert) {
+    ++end;
+  }
+  const uint32_t blocks = (end - row + BM - 1) / BM;
+  const uint32_t base = atomic_fetch_add_explicit(
+      task_grid + 1, blocks, memory_order_relaxed);
+  if (base + blocks > task_capacity) {
+    return;
+  }
+  for (uint32_t block = 0; block < blocks; ++block) {
+    const uint32_t start = row + block * BM;
+    const uint32_t task = base + block;
+    task_starts[task] = start;
+    task_lengths[task] = min(BM, end - start);
+    task_experts[task] = expert;
+  }
+  if (row == 0) {
+    // Metal's indirect-dispatch argument layout is uint3(x, y, z).
+    atomic_store_explicit(task_grid, groups_x, memory_order_relaxed);
+    atomic_store_explicit(task_grid + 2, 1, memory_order_relaxed);
+  }
+}
+
+template <
+    typename T,
+    int group_size,
+    int bits,
+    int BM,
+    int BN,
+    int BK,
+    int WM,
+    int WN,
+    bool transpose,
+    bool derive_affine2_bias = false>
+[[kernel]] void affine_gather_qmm_rhs_tasks(
+    const device T* x [[buffer(0)]],
+    const device uint32_t* w [[buffer(1)]],
+    const device T* scales [[buffer(2)]],
+    const device T* biases [[buffer(3)]],
+    const device uint32_t* task_starts [[buffer(4)]],
+    const device uint32_t* task_lengths [[buffer(5)]],
+    const device uint32_t* task_experts [[buffer(6)]],
+    const device uint32_t* task_grid [[buffer(7)]],
+    device T* y [[buffer(8)]],
+    const constant int& M [[buffer(9)]],
+    const constant int& N [[buffer(10)]],
+    const constant int& K [[buffer(11)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_group_id [[simdgroup_index_in_threadgroup]],
+    uint simd_lane_id [[thread_index_in_simdgroup]]) {
+  const uint32_t task = tid.y;
+  if (task >= task_grid[1]) {
+    return;
+  }
+
+  constexpr int pack_factor = get_pack_factor<bits, 8>();
+  constexpr int bytes_per_pack = get_bytes_per_pack<bits>();
+  constexpr int BK_padded = (BK + 16 / sizeof(T));
+  constexpr int BN_padded = (BN + 16 / sizeof(T));
+
+  using mma_t = mlx::steel::BlockMMA<
+      T,
+      T,
+      BM,
+      BN,
+      BK,
+      WM,
+      WN,
+      false,
+      transpose,
+      BK_padded,
+      transpose ? BK_padded : BN_padded>;
+  using loader_x_t =
+      mlx::steel::BlockLoader<T, BM, BK, BK_padded, 1, WM * WN * SIMD_SIZE>;
+  using loader_w_t = QuantizedBlockLoader<
+      T,
+      transpose ? BN : BK,
+      transpose ? BK : BN,
+      transpose ? BK_padded : BN_padded,
+      transpose,
+      WM * WN * SIMD_SIZE,
+      group_size,
+      bits,
+      derive_affine2_bias>;
+
+  threadgroup T Xs[BM * BK_padded];
+  threadgroup T Ws[transpose ? BN * BK_padded : BK * BN_padded];
+
+  const int K_w = K * bytes_per_pack / pack_factor;
+  const int K_g = K / group_size;
+  const int N_w = N * bytes_per_pack / pack_factor;
+  const int N_g = N / group_size;
+  const int K_it = K / BK;
+  const size_t stride_w = transpose ? N * K_w : K * N_w;
+  const size_t stride_s = transpose ? N * K_g : K * N_g;
+  const int y_row = task_starts[task];
+  const int y_col = tid.x * BN;
+  const size_t y_row_long = size_t(y_row);
+  const size_t y_col_long = size_t(y_col);
+  const short tgp_bm = short(task_lengths[task]);
+  const short tgp_bn = align_N ? BN : short(min(BN, N - y_col));
+  const uint32_t index = task_experts[task];
+  // Rows after an expert's partial block are safe scratch inputs: GEMM rows
+  // are independent, and the masked store below writes only this task's rows.
+  // This keeps every nonterminal expert block on the aligned loader/MMA path
+  // without physically padding or compacting the routed activations.  Only the
+  // final physical tail can cross the x allocation and requires checked loads.
+  const bool full_x_tile = y_row + BM <= M;
+
+  const int k_remain = K - K_it * BK;
+  const short2 tile_x = short2(k_remain, tgp_bm);
+  const short2 tile_w =
+      transpose ? short2(k_remain, tgp_bn) : short2(tgp_bn, k_remain);
+
+  auto wl = (const device uint8_t*)w;
+  x += y_row_long * K;
+  y += y_row_long * N + y_col_long;
+  wl += transpose ? y_col_long * K_w : y_col * bytes_per_pack / pack_factor;
+  scales += transpose ? y_col_long * K_g : y_col / group_size;
+  biases += transpose ? y_col_long * K_g : y_col / group_size;
+
+  thread mma_t mma_op(simd_group_id, simd_lane_id);
+  thread loader_x_t loader_x(x, K, Xs, simd_group_id, simd_lane_id);
+  thread loader_w_t loader_w(
+      wl + index * stride_w,
+      scales + index * stride_s,
+      biases + index * stride_s,
+      transpose ? K : N,
+      Ws,
+      simd_group_id,
+      simd_lane_id);
+
+  if (full_x_tile && tgp_bn == BN) {
+    gemm_loop_aligned(Xs, Ws, mma_op, loader_x, loader_w, K_it);
+    if (!align_K) {
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      gemm_loop_finalize(Xs, Ws, mma_op, loader_x, loader_w, tile_x, tile_w);
+    }
+    if (tgp_bm == BM) {
+      mma_op.store_result(y, N);
+    } else {
+      mma_op.store_result_slice(y, N, short2(0, 0), short2(BN, tgp_bm));
+    }
+  } else if (align_N || tgp_bn == BN) {
+    gemm_loop_unaligned<false, true, transpose>(
+        Xs, Ws, mma_op, loader_x, loader_w, K_it, tgp_bm, tgp_bn, BK);
+    if (!align_K) {
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      gemm_loop_finalize(Xs, Ws, mma_op, loader_x, loader_w, tile_x, tile_w);
+    }
+    mma_op.store_result_slice(y, N, short2(0, 0), short2(BN, tgp_bm));
+  } else {
+    gemm_loop_unaligned<false, false, transpose>(
+        Xs, Ws, mma_op, loader_x, loader_w, K_it, tgp_bm, tgp_bn, BK);
+    if (!align_K) {
+      threadgroup_barrier(mem_flags::mem_threadgroup);
+      gemm_loop_finalize(Xs, Ws, mma_op, loader_x, loader_w, tile_x, tile_w);
+    }
+    mma_op.store_result_slice(y, N, short2(0, 0), short2(tgp_bn, tgp_bm));
+  }
+}
+
 template <typename T, const int group_size, const int bits>
 [[kernel]] void affine_quantize(
     const device T* w [[buffer(0)]],
