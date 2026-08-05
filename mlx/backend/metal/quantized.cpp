@@ -329,6 +329,21 @@ bool k3_packed_front_rowpair_enabled() {
   return enabled;
 }
 
+bool k3_affine2_gather_bm8_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE2_GATHER_BM8");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE2_GATHER_BM8 must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool is_k3_affine8_rowtile_shape(int K, int N) {
   return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
@@ -1406,8 +1421,14 @@ void gather_qmm_rhs(
   array w = ensure_row_contiguous(w_, d, s);
   array scales = ensure_row_contiguous(scales_, d, s);
 
-  // TODO: Tune the block sizes
-  int bm = 16, bn = 32, bk = 32;
+  // The sorted K3 prefill path often has short expert runs. BM=8 reduces
+  // padded expert-row work relative to the generic BM=16 kernel. Keep it
+  // opt-in and prefill-only until it wins end-to-end on real route traces.
+  const bool use_k3_affine2_bm8 = k3_affine2_gather_bm8_enabled() &&
+      mode == "affine2" && transpose && group_size == 128 && bits == 2 &&
+      x.dtype() == bfloat16 && M >= 512;
+  int bm = use_k3_affine2_bm8 ? 8 : 16;
+  int bn = 32, bk = 32;
   int wm = 1, wn = 2;
 
   const bool align_M = (M % bm) == 0;

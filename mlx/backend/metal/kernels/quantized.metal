@@ -202,3 +202,15 @@ instantiate_gather_qmm_rhs_derived(
     1,
     2,
     true)
+instantiate_gather_qmm_rhs_derived(
+    affine_gather_qmm_rhs,
+    affine2_gather_qmm_rhs_nt,
+    bfloat16_t,
+    128,
+    2,
+    8,
+    32,
+    32,
+    1,
+    2,
+    true)
