@@ -642,6 +642,21 @@ bool k3_affine8_rowpair_enabled() {
   return enabled;
 }
 
+bool k3_affine6_q3_triplet_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_TRIPLET must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool k3_packed_front_rowpair_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_PACKED_FRONT_ROWPAIR");
@@ -690,6 +705,22 @@ bool k3_affine2_expert_tasks_enabled() {
 bool is_k3_affine8_rowtile_shape(int K, int N) {
   return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
+}
+
+bool is_k3_affine6_q3_triplet_shape(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    int K,
+    int N) {
+  return K == 7168 && (N == 18432 || N == 6144) && x.ndim() == 3 &&
+      x.shape(-3) == 1 && x.shape(-2) == 3 && x.shape(-1) == 7168 &&
+      w.ndim() == 2 && w.shape(-2) == N && w.shape(-1) == 1344 &&
+      w.dtype() == uint32 && scales.ndim() == 2 && scales.shape(-2) == N &&
+      scales.shape(-1) == 112 && scales.dtype() == bfloat16 && biases &&
+      biases->ndim() == 2 && biases->shape(-2) == N &&
+      biases->shape(-1) == 112 && biases->dtype() == bfloat16;
 }
 
 bool is_k3_packed_front_rowtile_shape(
@@ -768,6 +799,55 @@ void qmv_k3_rowpair(
   compute_encoder.set_bytes(K, c++);
   compute_encoder.set_bytes(N, c++);
   compute_encoder.set_bytes(M, c++);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+void qmv_k3_affine6_q3_triplet(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    array& out,
+    int group_size,
+    int bits,
+    int N,
+    int K,
+    metal::Device& d,
+    const Stream& s,
+    const std::string& mode) {
+  constexpr int results_per_simdgroup = 4;
+  constexpr int num_simdgroups = 2;
+  MTL::Size group_dims(32, num_simdgroups, 1);
+  MTL::Size grid_dims(
+      1,
+      (N + results_per_simdgroup * num_simdgroups - 1) /
+          (results_per_simdgroup * num_simdgroups),
+      1);
+
+  std::string kname;
+  kname.reserve(96);
+  std::string type_string = get_type_string(x.dtype());
+  concatenate(
+      kname,
+      mode + "_qmv_triplet_",
+      type_string,
+      "_gs_",
+      group_size,
+      "_b_",
+      bits);
+  auto kernel = get_quantized_kernel_wrapped(
+      d, kname, "qmv_triplet", mode, type_string, group_size, bits);
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  int c = 0;
+  compute_encoder.set_input_array(w, c++);
+  compute_encoder.set_input_array(scales, c++);
+  compute_encoder.set_input_array(*biases, c++);
+  compute_encoder.set_input_array(x, c++);
+  compute_encoder.set_output_array(out, c++);
+  compute_encoder.set_bytes(K, c++);
+  compute_encoder.set_bytes(N, c++);
   compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
 }
 
@@ -1822,10 +1902,9 @@ void gather_qmm_rhs(
   // Real K3 routes win consistently from 4K through 123,264 routed rows.
   // The exactly aligned 131,072-row case regresses, so retain the generic
   // kernel at and above that measured boundary.
-  const bool use_k3_affine2_expert_tasks =
-      mode == "affine2" && transpose && group_size == 128 && bits == 2 &&
-      x.dtype() == bfloat16 && M >= 4096 && M < 131072 &&
-      k3_affine2_expert_tasks_enabled();
+  const bool use_k3_affine2_expert_tasks = mode == "affine2" && transpose &&
+      group_size == 128 && bits == 2 && x.dtype() == bfloat16 && M >= 4096 &&
+      M < 131072 && k3_affine2_expert_tasks_enabled();
   int bm = use_k3_affine2_bm8 ? 8 : 16;
   int bn = 32, bk = 32;
   int wm = 1, wn = 2;
@@ -1892,8 +1971,7 @@ void gather_qmm_rhs(
   if (use_k3_affine2_expert_tasks) {
     const uint32_t max_active_experts =
         std::min<uint32_t>(M, static_cast<uint32_t>(w.shape(0)));
-    task_capacity =
-        (M + max_active_experts * (bm - 1) + bm - 1) / bm;
+    task_capacity = (M + max_active_experts * (bm - 1) + bm - 1) / bm;
     task_count.emplace(Shape{3}, uint32, nullptr, std::vector<array>{});
     task_starts.emplace(
         Shape{static_cast<ShapeElem>(task_capacity)},
@@ -1992,8 +2070,7 @@ void gather_qmm_rhs(
   }
 
   if (use_k3_affine2_expert_tasks) {
-    compute_encoder.dispatch_threadgroups_indirect(
-        *task_count, 0, group_dims);
+    compute_encoder.dispatch_threadgroups_indirect(*task_count, 0, group_dims);
   } else {
     compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
   }
@@ -2015,6 +2092,14 @@ void dispatch_qmv(
     const Stream& s,
     const std::string& mode) {
   int B = out.size() / M / N;
+  if (mode == "affine" && biases && group_size == 64 && bits == 6 &&
+      x.dtype() == bfloat16 && B == 1 && M == 3 &&
+      is_k3_affine6_q3_triplet_shape(x, w, scales, biases, K, N) &&
+      k3_affine6_q3_triplet_enabled()) {
+    qmv_k3_affine6_q3_triplet(
+        x, w, scales, biases, out, group_size, bits, N, K, d, s, mode);
+    return;
+  }
   if (mode == "affine" && biases && group_size == 64 && bits == 8 &&
       x.dtype() == bfloat16 && B == 1 && M == 8 &&
       ((is_k3_affine8_rowtile_shape(K, N) && k3_affine8_rowpair_enabled()) ||
