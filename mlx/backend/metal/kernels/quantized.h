@@ -833,6 +833,134 @@ METAL_FUNC void qmv_fast_impl(
   }
 }
 
+// Preserve one affine-6 qmv_fast K block exactly without retaining its eight
+// transformed inputs. Three aligned uchar2 loads hold the lane's two packed
+// words, then each Q3 input row independently follows load_vector's sum and
+// scaling order plus qdot's twelve scalar additions.
+template <typename T>
+inline float qdot_affine6_triplet_block(
+    const device T* x,
+    uchar2 packed0,
+    uchar2 packed1,
+    uchar2 packed2,
+    float scale,
+    float bias) {
+  float sum = 0.0f;
+  float accum = 0.0f;
+
+  sum += x[0] + x[1] + x[2] + x[3];
+  float x0 = x[0];
+  float x1 = x[1] / 64.0f;
+  float x2 = x[2] / 16.0f;
+  float x3 = x[3] / 4.0f;
+  accum += (packed0.x & 0x3f) * x0;
+  accum += (packed0.x & 0xc0) * x1;
+  accum += (packed0.y & 0x0f) * (x1 * 256.0f);
+  accum += (packed0.y & 0xf0) * x2;
+  accum += (packed1.x & 0x03) * (x2 * 256.0f);
+  accum += (packed1.x & 0xfc) * x3;
+
+  sum += x[4] + x[5] + x[6] + x[7];
+  x0 = x[4];
+  x1 = x[5] / 64.0f;
+  x2 = x[6] / 16.0f;
+  x3 = x[7] / 4.0f;
+  accum += (packed1.y & 0x3f) * x0;
+  accum += (packed1.y & 0xc0) * x1;
+  accum += (packed2.x & 0x0f) * (x1 * 256.0f);
+  accum += (packed2.x & 0xf0) * x2;
+  accum += (packed2.y & 0x03) * (x2 * 256.0f);
+  accum += (packed2.y & 0xfc) * x3;
+
+  return scale * accum + sum * bias;
+}
+
+// Exact low-register M=3 specialization for Kimi K3's affine-6 QKV and
+// full-rank gate projections. The stock QMV makes M a grid dimension and
+// therefore issues three independent weight streams. Each SIMD group here
+// finishes one output row at a time, loading its packed bytes once and keeping
+// only three result accumulators live. qdot order, SIMD reduction, and final
+// BF16 rounding remain unchanged.
+template <typename T, int group_size>
+METAL_FUNC void qmv_affine6_triplet_impl(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int bits = 6;
+  constexpr int packs_per_thread = 2;
+  constexpr int num_simdgroups = 2;
+  constexpr int results_per_simdgroup = 4;
+  constexpr int pack_factor = get_pack_factor<bits, 32>();
+  constexpr int bytes_per_pack = get_bytes_per_pack<bits, 32>();
+  constexpr int values_per_thread = pack_factor * packs_per_thread;
+  constexpr int bytes_per_thread = packs_per_thread * bytes_per_pack;
+  constexpr int block_size = values_per_thread * SIMD_SIZE;
+  constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+  const device uint8_t* ws = reinterpret_cast<const device uint8_t*>(w);
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+  const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) +
+      simd_gid * results_per_simdgroup;
+
+  ws += out_row * in_vec_size_w + simd_lid * bytes_per_thread;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += simd_lid * values_per_thread;
+  y += out_row;
+
+  // Disabling unrolling is intentional: it prevents the compiler from
+  // retaining twelve output accumulators across all four rows.
+#pragma clang loop unroll(disable)
+  for (int row = 0; row < results_per_simdgroup; ++row) {
+    const device uint8_t* row_w = ws + row * in_vec_size_w;
+    const device T* row_scale = scales + row * in_vec_size_g;
+    const device T* row_bias = biases + row * in_vec_size_g;
+    const device T* x_block = x;
+    float result0 = 0.0f;
+    float result1 = 0.0f;
+    float result2 = 0.0f;
+
+    for (int k = 0; k < in_vec_size; k += block_size) {
+      const device uchar2* packed =
+          reinterpret_cast<const device uchar2*>(row_w);
+      const uchar2 packed0 = packed[0];
+      const uchar2 packed1 = packed[1];
+      const uchar2 packed2 = packed[2];
+      const float scale = row_scale[0];
+      const float bias = row_bias[0];
+
+      result0 += qdot_affine6_triplet_block(
+          x_block, packed0, packed1, packed2, scale, bias);
+      result1 += qdot_affine6_triplet_block(
+          x_block + in_vec_size, packed0, packed1, packed2, scale, bias);
+      result2 += qdot_affine6_triplet_block(
+          x_block + 2 * in_vec_size, packed0, packed1, packed2, scale, bias);
+
+      row_w += block_size * bytes_per_pack / pack_factor;
+      row_scale += block_size / group_size;
+      row_bias += block_size / group_size;
+      x_block += block_size;
+    }
+
+    result0 = simd_sum(result0);
+    result1 = simd_sum(result1);
+    result2 = simd_sum(result2);
+    if (simd_lid == 0) {
+      y[row] = static_cast<T>(result0);
+      y[out_vec_size + row] = static_cast<T>(result1);
+      y[2 * out_vec_size + row] = static_cast<T>(result2);
+    }
+  }
+}
+
 // Small-M QMV tile that reuses each quantized weight value across a fixed
 // number of input rows.  The per-output FP32 reduction order is identical to
 // qmv_fast_impl: lanes own the same K values, qdot visits the same blocks, and
@@ -1696,6 +1824,32 @@ template <typename T, int group_size, int bits, int rows_per_threadgroup>
       in_vec_size,
       out_vec_size,
       M,
+      tid,
+      simd_gid,
+      simd_lid);
+}
+
+template <typename T, int group_size, int bits>
+[[kernel]] void affine_qmv_triplet(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 triplet specialization requires 6 bits");
+  qmv_affine6_triplet_impl<T, group_size>(
+      w,
+      scales,
+      biases,
+      x,
+      y,
+      in_vec_size,
+      out_vec_size,
       tid,
       simd_gid,
       simd_lid);
@@ -2620,8 +2774,8 @@ template <
     ++end;
   }
   const uint32_t blocks = (end - row + BM - 1) / BM;
-  const uint32_t base = atomic_fetch_add_explicit(
-      task_grid + 1, blocks, memory_order_relaxed);
+  const uint32_t base =
+      atomic_fetch_add_explicit(task_grid + 1, blocks, memory_order_relaxed);
   if (base + blocks > task_capacity) {
     return;
   }
