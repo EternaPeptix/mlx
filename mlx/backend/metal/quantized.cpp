@@ -712,6 +712,21 @@ bool k3_affine8_q3_triplet_enabled() {
   return enabled;
 }
 
+bool k3_affine6_q4_quad_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q4_QUAD");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q4_QUAD must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool k3_packed_front_rowpair_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_PACKED_FRONT_ROWPAIR");
@@ -823,6 +838,22 @@ bool is_k3_affine6_q3_triplet_shape(
     int N) {
   return K == 7168 && (N == 18432 || N == 6144) && x.ndim() == 3 &&
       x.shape(-3) == 1 && x.shape(-2) == 3 && x.shape(-1) == 7168 &&
+      w.ndim() == 2 && w.shape(-2) == N && w.shape(-1) == 1344 &&
+      w.dtype() == uint32 && scales.ndim() == 2 && scales.shape(-2) == N &&
+      scales.shape(-1) == 112 && scales.dtype() == bfloat16 && biases &&
+      biases->ndim() == 2 && biases->shape(-2) == N &&
+      biases->shape(-1) == 112 && biases->dtype() == bfloat16;
+}
+
+bool is_k3_affine6_q4_quad_shape(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    int K,
+    int N) {
+  return K == 7168 && (N == 18432 || N == 6144) && x.ndim() == 3 &&
+      x.shape(-3) == 1 && x.shape(-2) == 4 && x.shape(-1) == 7168 &&
       w.ndim() == 2 && w.shape(-2) == N && w.shape(-1) == 1344 &&
       w.dtype() == uint32 && scales.ndim() == 2 && scales.shape(-2) == N &&
       scales.shape(-1) == 112 && scales.dtype() == bfloat16 && biases &&
@@ -996,6 +1027,55 @@ void qmv_k3_affine6_q3_triplet(
       bits);
   auto kernel = get_quantized_kernel_wrapped(
       d, kname, variant, mode, type_string, group_size, bits);
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  int c = 0;
+  compute_encoder.set_input_array(w, c++);
+  compute_encoder.set_input_array(scales, c++);
+  compute_encoder.set_input_array(*biases, c++);
+  compute_encoder.set_input_array(x, c++);
+  compute_encoder.set_output_array(out, c++);
+  compute_encoder.set_bytes(K, c++);
+  compute_encoder.set_bytes(N, c++);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+void qmv_k3_affine6_q4_quad(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    array& out,
+    int group_size,
+    int bits,
+    int N,
+    int K,
+    metal::Device& d,
+    const Stream& s,
+    const std::string& mode) {
+  constexpr int results_per_simdgroup = 4;
+  constexpr int num_simdgroups = 2;
+  MTL::Size group_dims(32, num_simdgroups, 1);
+  MTL::Size grid_dims(
+      1,
+      (N + results_per_simdgroup * num_simdgroups - 1) /
+          (results_per_simdgroup * num_simdgroups),
+      1);
+
+  std::string kname;
+  kname.reserve(96);
+  std::string type_string = get_type_string(x.dtype());
+  concatenate(
+      kname,
+      mode + "_qmv_k3_quad_",
+      type_string,
+      "_gs_",
+      group_size,
+      "_b_",
+      bits);
+  auto kernel = get_quantized_kernel_wrapped(
+      d, kname, "qmv_k3_quad", mode, type_string, group_size, bits);
 
   auto& compute_encoder = metal::get_command_encoder(s);
   compute_encoder.set_compute_pipeline_state(kernel);
@@ -2276,6 +2356,14 @@ void dispatch_qmv(
     qmv_k3_affine6_q3_triplet(
         x, w, scales, biases, out, group_size, bits, N, K, d, s, mode,
         k3_affine6_q3_triplet_v2_rows(N));
+    return;
+  }
+  if (mode == "affine" && biases && group_size == 64 && bits == 6 &&
+      x.dtype() == bfloat16 && B == 1 && M == 4 &&
+      is_k3_affine6_q4_quad_shape(x, w, scales, biases, K, N) &&
+      k3_affine6_q4_quad_enabled()) {
+    qmv_k3_affine6_q4_quad(
+        x, w, scales, biases, out, group_size, bits, N, K, d, s, mode);
     return;
   }
   if (mode == "affine" && biases && group_size == 64 && bits == 6 &&
