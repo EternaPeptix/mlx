@@ -322,7 +322,8 @@ MTL::ComputePipelineState* get_gather_qmm_kernel(
     int wm,
     int wn,
     bool transpose,
-    bool task_scheduled = false);
+    bool task_scheduled = false,
+    bool cache_group_params = false);
 
 MTL::ComputePipelineState* get_steel_gemm_fused_nax_kernel(
     metal::Device& d,

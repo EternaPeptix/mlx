@@ -110,6 +110,22 @@
       transpose,                                                     \
       true)
 
+#define instantiate_gather_qmm_rhs_derived_cached(func, name, type, group_size, bits, bm, bn, bk, wm, wn, transpose) \
+  instantiate_kernel(                                                                                                \
+      #name "_" #type "_gs_" #group_size "_b_" #bits "_bm_" #bm "_bn_" #bn "_bk_" #bk "_wm_" #wm "_wn_" #wn, \
+      func,                                                                                                           \
+      type,                                                                                                           \
+      group_size,                                                                                                     \
+      bits,                                                                                                           \
+      bm,                                                                                                             \
+      bn,                                                                                                             \
+      bk,                                                                                                             \
+      wm,                                                                                                             \
+      wn,                                                                                                             \
+      transpose,                                                                                                      \
+      true,                                                                                                           \
+      true)
+
 #define instantiate_quantized_batched_wrap(name, type, group_size, bits) \
   instantiate_quantized_batched(name, type, group_size, bits, 1)      \
   instantiate_quantized_batched(name, type, group_size, bits, 0)
@@ -231,6 +247,18 @@ instantiate_gather_qmm_rhs_derived(
 instantiate_gather_qmm_rhs_derived(
     affine_gather_qmm_rhs_tasks,
     affine2_gather_qmm_rhs_tasks_nt,
+    bfloat16_t,
+    128,
+    2,
+    16,
+    32,
+    32,
+    1,
+    2,
+    true)
+instantiate_gather_qmm_rhs_derived_cached(
+    affine_gather_qmm_rhs_tasks,
+    affine2_gather_qmm_rhs_tasks_cached_nt,
     bfloat16_t,
     128,
     2,

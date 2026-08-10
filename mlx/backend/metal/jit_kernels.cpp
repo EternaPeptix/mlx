@@ -1056,7 +1056,8 @@ MTL::ComputePipelineState* get_gather_qmm_kernel(
     int wm,
     int wn,
     bool transpose,
-    bool task_scheduled) {
+    bool task_scheduled,
+    bool cache_group_params) {
   const auto& lib_name = kernel_name;
   auto lib = d.get_library(lib_name, [&]() {
     std::string kernel_source;
@@ -1064,37 +1065,55 @@ MTL::ComputePipelineState* get_gather_qmm_kernel(
         kernel_source, metal::utils(), metal::quantized_utils(), metal::gemm());
     bool is_affine = mode == "affine" || mode == "affine2";
     bool derive_affine2_bias = mode == "affine2";
+    std::string template_definition;
+    if (derive_affine2_bias && task_scheduled) {
+      template_definition = get_template_definition(
+          lib_name,
+          "affine_gather_qmm_rhs_tasks",
+          get_type_string(x.dtype()),
+          group_size,
+          bits,
+          bm,
+          bn,
+          bk,
+          wm,
+          wn,
+          transpose,
+          true,
+          cache_group_params);
+    } else if (derive_affine2_bias) {
+      template_definition = get_template_definition(
+          lib_name,
+          "affine_gather_qmm_rhs",
+          get_type_string(x.dtype()),
+          group_size,
+          bits,
+          bm,
+          bn,
+          bk,
+          wm,
+          wn,
+          transpose,
+          true);
+    } else {
+      template_definition = get_template_definition(
+          lib_name,
+          (is_affine ? "affine" : "fp") +
+              std::string("_gather_qmm_rhs"),
+          get_type_string(x.dtype()),
+          group_size,
+          bits,
+          bm,
+          bn,
+          bk,
+          wm,
+          wn,
+          transpose);
+    }
     concatenate(
         kernel_source,
         is_affine ? metal::quantized() : metal::fp_quantized(),
-        derive_affine2_bias ? get_template_definition(
-                                  lib_name,
-                                  task_scheduled
-                                      ? "affine_gather_qmm_rhs_tasks"
-                                      : "affine_gather_qmm_rhs",
-                                  get_type_string(x.dtype()),
-                                  group_size,
-                                  bits,
-                                  bm,
-                                  bn,
-                                  bk,
-                                  wm,
-                                  wn,
-                                  transpose,
-                                  true)
-                            : get_template_definition(
-                                  lib_name,
-                                  (is_affine ? "affine" : "fp") +
-                                      std::string("_gather_qmm_rhs"),
-                                  get_type_string(x.dtype()),
-                                  group_size,
-                                  bits,
-                                  bm,
-                                  bn,
-                                  bk,
-                                  wm,
-                                  wn,
-                                  transpose));
+        template_definition);
     return kernel_source;
   });
   return d.get_kernel(kernel_name, lib, hash_name, func_consts);
