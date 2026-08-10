@@ -1109,6 +1109,95 @@ METAL_FUNC void qmv_affine6_triplet_impl(
   }
 }
 
+// Width-four counterpart to the exact Q3 triplet specialization. Kimi K3's
+// intermediate verifier adds one independent input row; sharing the packed
+// affine-6 stream across all four rows avoids issuing a fourth copy of the
+// QKV/full-rank-gate weights while preserving each row's stock accumulation,
+// SIMD reduction, and BF16 output boundary.
+template <typename T, int group_size>
+METAL_FUNC void qmv_affine6_k3_quad_impl(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int bits = 6;
+  constexpr int packs_per_thread = 2;
+  constexpr int num_simdgroups = 2;
+  constexpr int results_per_simdgroup = 4;
+  constexpr int pack_factor = get_pack_factor<bits, 32>();
+  constexpr int bytes_per_pack = get_bytes_per_pack<bits, 32>();
+  constexpr int values_per_thread = pack_factor * packs_per_thread;
+  constexpr int bytes_per_thread = packs_per_thread * bytes_per_pack;
+  constexpr int block_size = values_per_thread * SIMD_SIZE;
+  constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+  const device uint8_t* ws = reinterpret_cast<const device uint8_t*>(w);
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+  const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) +
+      simd_gid * results_per_simdgroup;
+
+  ws += out_row * in_vec_size_w + simd_lid * bytes_per_thread;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += simd_lid * values_per_thread;
+  y += out_row;
+
+  // Keep only the four verifier-row accumulators for one output row live.
+#pragma clang loop unroll(disable)
+  for (int row = 0; row < results_per_simdgroup; ++row) {
+    const device uint8_t* row_w = ws + row * in_vec_size_w;
+    const device T* row_scale = scales + row * in_vec_size_g;
+    const device T* row_bias = biases + row * in_vec_size_g;
+    const device T* x_block = x;
+    float result0 = 0.0f;
+    float result1 = 0.0f;
+    float result2 = 0.0f;
+    float result3 = 0.0f;
+
+    for (int k = 0; k < in_vec_size; k += block_size) {
+      const device uchar2* packed =
+          reinterpret_cast<const device uchar2*>(row_w);
+      const uchar2 packed0 = packed[0];
+      const uchar2 packed1 = packed[1];
+      const uchar2 packed2 = packed[2];
+      const float scale = row_scale[0];
+      const float bias = row_bias[0];
+
+      result0 += qdot_affine6_triplet_block(
+          x_block, packed0, packed1, packed2, scale, bias);
+      result1 += qdot_affine6_triplet_block(
+          x_block + in_vec_size, packed0, packed1, packed2, scale, bias);
+      result2 += qdot_affine6_triplet_block(
+          x_block + 2 * in_vec_size, packed0, packed1, packed2, scale, bias);
+      result3 += qdot_affine6_triplet_block(
+          x_block + 3 * in_vec_size, packed0, packed1, packed2, scale, bias);
+
+      row_w += block_size * bytes_per_pack / pack_factor;
+      row_scale += block_size / group_size;
+      row_bias += block_size / group_size;
+      x_block += block_size;
+    }
+
+    result0 = simd_sum(result0);
+    result1 = simd_sum(result1);
+    result2 = simd_sum(result2);
+    result3 = simd_sum(result3);
+    if (simd_lid == 0) {
+      y[row] = static_cast<T>(result0);
+      y[out_vec_size + row] = static_cast<T>(result1);
+      y[2 * out_vec_size + row] = static_cast<T>(result2);
+      y[3 * out_vec_size + row] = static_cast<T>(result3);
+    }
+  }
+}
+
 // Small-M QMV tile that reuses each quantized weight value across a fixed
 // number of input rows.  The per-output FP32 reduction order is identical to
 // qmv_fast_impl: lanes own the same K values, qdot visits the same blocks, and
@@ -2056,6 +2145,32 @@ template <typename T, const int group_size, const int bits>
     uint simd_lid [[thread_index_in_simdgroup]]) {
   static_assert(bits == 6, "The K3 Q3 triplet specialization requires 6 bits");
   qmv_affine6_triplet_impl<T, group_size, 1>(
+      w,
+      scales,
+      biases,
+      x,
+      y,
+      in_vec_size,
+      out_vec_size,
+      tid,
+      simd_gid,
+      simd_lid);
+}
+
+template <typename T, int group_size, int bits>
+[[kernel]] void affine_qmv_k3_quad(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q4 quad specialization requires 6 bits");
+  qmv_affine6_k3_quad_impl<T, group_size>(
       w,
       scales,
       biases,
