@@ -260,6 +260,73 @@ class TestAffine2GatherQMM(unittest.TestCase):
             else:
                 os.environ[env_name] = original
 
+    @unittest.skipUnless(mx.metal.is_available(), "requires Metal")
+    def test_expert_scale_cache_is_dynamic_and_bit_exact(self):
+        env_names = (
+            "MLX_METAL_K3_AFFINE2_EXPERT_TASKS",
+            "MLX_METAL_K3_AFFINE2_GATHER_BM8",
+            "MLX_METAL_K3_AFFINE2_SCALE_CACHE",
+        )
+        original = {name: os.environ.get(name) for name in env_names}
+        # M=4472 guarantees the expert-task path. The partial N tile exercises
+        # the cached safe loader; gs128 spans four BK32 reduction tiles.
+        counts = [512] + [256 + remainder for remainder in range(1, 16)]
+        batch = sum(counts)
+        x, qw, scales, biases, _ = self._inputs(
+            batch, experts=len(counts), out_features=40
+        )
+        rhs_indices = mx.concatenate(
+            [mx.full((count,), expert) for expert, count in enumerate(counts)]
+        )
+
+        def affine2():
+            return mx.gather_qmm(
+                x,
+                qw,
+                scales,
+                rhs_indices=rhs_indices,
+                group_size=128,
+                bits=2,
+                mode="affine2",
+                sorted_indices=True,
+            )
+
+        try:
+            for name in env_names:
+                os.environ[name] = "0"
+            os.environ[env_names[0]] = "1"
+            control = affine2()
+            mx.eval(control)
+
+            os.environ[env_names[2]] = "1"
+            candidate = affine2()
+            mx.eval(candidate)
+            self.assertTrue(mx.array_equal(control, candidate).item())
+
+            expected = mx.gather_qmm(
+                x,
+                qw,
+                scales,
+                biases,
+                rhs_indices=rhs_indices,
+                group_size=128,
+                bits=2,
+                mode="affine",
+                sorted_indices=True,
+            )
+            mx.eval(expected)
+            self.assertTrue(mx.array_equal(expected, candidate).item())
+
+            os.environ[env_names[2]] = "invalid"
+            with self.assertRaisesRegex(ValueError, "must be exactly 0 or 1"):
+                mx.eval(affine2())
+        finally:
+            for name, value in original.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+
     def test_invalid_contracts_fail_closed(self):
         x, qw, scales, biases, rhs_indices = self._inputs(8)
         common = dict(rhs_indices=rhs_indices, group_size=128, bits=2, mode="affine2")

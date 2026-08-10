@@ -569,7 +569,8 @@ template <
     short tgp_size,
     short group_size,
     short bits,
-    bool derive_affine2_bias = false>
+    bool derive_affine2_bias = false,
+    bool cache_group_params = false>
 struct QuantizedBlockLoader {
   static_assert(
       BCOLS <= group_size,
@@ -581,6 +582,10 @@ struct QuantizedBlockLoader {
       bits == 2 || bits == 3 || bits == 4 || bits == 5 || bits == 6 ||
           bits == 8,
       "Template undefined for bits not in {2, 3, 4, 5, 6, 8}");
+  static_assert(
+      !cache_group_params ||
+          (derive_affine2_bias && reduction_dim == 1 && group_size > BCOLS),
+      "Cached group parameters require grouped affine2 reduction tiles");
 
   MLX_MTL_CONST short pack_factor = get_pack_factor<bits, 8>();
   MLX_MTL_CONST short bytes_per_pack = get_bytes_per_pack<bits>();
@@ -602,6 +607,8 @@ struct QuantizedBlockLoader {
   const device uint8_t* src;
   const device T* scales;
   const device T* biases;
+  T cached_scale;
+  T cached_bias;
 
   QuantizedBlockLoader(
       const device uint8_t* src_,
@@ -624,19 +631,31 @@ struct QuantizedBlockLoader {
         src(src_ + bi * src_ld * bytes_per_pack / pack_factor +
             bj * bytes_per_pack),
         scales(scales_ + bi * src_ld / group_size),
-        biases(biases_ + bi * src_ld / group_size) {}
+        biases(biases_ + bi * src_ld / group_size),
+        cached_scale(T(0)),
+        cached_bias(T(0)) {}
 
-  void load_unsafe() const {
+  void load_unsafe() {
     if (BCOLS_PACKED * BROWS < tgp_size && bi >= BROWS) {
       return;
     }
 
-    T scale = *scales;
+    T scale;
     T bias;
-    if constexpr (derive_affine2_bias) {
-      bias = static_cast<T>(-2.0f * *biases);
+    if constexpr (cache_group_params) {
+      if (group_step_cnt == 0) {
+        cached_scale = *scales;
+        cached_bias = static_cast<T>(-2.0f * *biases);
+      }
+      scale = cached_scale;
+      bias = cached_bias;
     } else {
-      bias = *biases;
+      scale = *scales;
+      if constexpr (derive_affine2_bias) {
+        bias = static_cast<T>(-2.0f * *biases);
+      } else {
+        bias = *biases;
+      }
     }
     for (int i = 0; i < n_reads; i++) {
       dequantize<T, pack_factor, bits>(
@@ -644,7 +663,7 @@ struct QuantizedBlockLoader {
     }
   }
 
-  void load_safe(short2 src_tile_dim) const {
+  void load_safe(short2 src_tile_dim) {
     if (BCOLS_PACKED * BROWS < tgp_size && bi >= BROWS) {
       return;
     }
@@ -663,12 +682,22 @@ struct QuantizedBlockLoader {
       return;
     }
 
-    T scale = *scales;
+    T scale;
     T bias;
-    if constexpr (derive_affine2_bias) {
-      bias = static_cast<T>(-2.0f * *biases);
+    if constexpr (cache_group_params) {
+      if (group_step_cnt == 0) {
+        cached_scale = *scales;
+        cached_bias = static_cast<T>(-2.0f * *biases);
+      }
+      scale = cached_scale;
+      bias = cached_bias;
     } else {
-      bias = *biases;
+      scale = *scales;
+      if constexpr (derive_affine2_bias) {
+        bias = static_cast<T>(-2.0f * *biases);
+      } else {
+        bias = *biases;
+      }
     }
     for (int i = 0; i < n_reads; i++) {
       dequantize<T, pack_factor, bits>(
@@ -2803,7 +2832,8 @@ template <
     int WM,
     int WN,
     bool transpose,
-    bool derive_affine2_bias = false>
+    bool derive_affine2_bias = false,
+    bool cache_group_params = false>
 [[kernel]] void affine_gather_qmm_rhs_tasks(
     const device T* x [[buffer(0)]],
     const device uint32_t* w [[buffer(1)]],
@@ -2853,7 +2883,8 @@ template <
       WM * WN * SIMD_SIZE,
       group_size,
       bits,
-      derive_affine2_bias>;
+      derive_affine2_bias,
+      cache_group_params>;
 
   threadgroup T Xs[BM * BK_padded];
   threadgroup T Ws[transpose ? BN * BK_padded : BK * BN_padded];

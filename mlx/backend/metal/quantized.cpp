@@ -374,6 +374,18 @@ bool k3_affine2_expert_tasks_enabled() {
       "MLX_METAL_K3_AFFINE2_EXPERT_TASKS must be exactly 0 or 1");
 }
 
+bool k3_affine2_scale_cache_enabled() {
+  const char* value = std::getenv("MLX_METAL_K3_AFFINE2_SCALE_CACHE");
+  if (value == nullptr || std::string(value) == "0") {
+    return false;
+  }
+  if (std::string(value) == "1") {
+    return true;
+  }
+  throw std::invalid_argument(
+      "MLX_METAL_K3_AFFINE2_SCALE_CACHE must be exactly 0 or 1");
+}
+
 bool is_k3_affine8_rowtile_shape(int K, int N) {
   return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
@@ -1533,6 +1545,11 @@ void gather_qmm_rhs(
   int bm = use_k3_affine2_bm8 ? 8 : 16;
   int bn = 32, bk = 32;
   int wm = 1, wn = 2;
+  // Group size 128 spans four BK32 reduction tiles. The affine2 checkpoint
+  // binds the same BF16 scale allocation as both scale and bias, so this exact
+  // specialization loads and derives the group parameters once per group.
+  const bool use_k3_affine2_scale_cache = use_k3_affine2_expert_tasks &&
+      bm == 16 && k3_affine2_scale_cache_enabled();
 
   // Expert tasks can end at any row within BM, even when M itself is aligned.
   const bool align_M = !use_k3_affine2_expert_tasks && (M % bm) == 0;
@@ -1547,7 +1564,9 @@ void gather_qmm_rhs(
       kname,
       mode +
           (use_k3_affine2_expert_tasks
-               ? "_gather_qmm_rhs_tasks_nt_"
+               ? (use_k3_affine2_scale_cache
+                      ? "_gather_qmm_rhs_tasks_cached_nt_"
+                      : "_gather_qmm_rhs_tasks_nt_")
                : (transpose ? "_gather_qmm_rhs_nt_" : "_gather_qmm_rhs_nn_")),
       type_string,
       "_gs_",
@@ -1657,7 +1676,8 @@ void gather_qmm_rhs(
       wm,
       wn,
       transpose,
-      use_k3_affine2_expert_tasks);
+      use_k3_affine2_expert_tasks,
+      use_k3_affine2_scale_cache);
   compute_encoder.set_compute_pipeline_state(kernel);
 
   MTL::Size group_dims(32, wn, wm);
