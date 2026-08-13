@@ -1,5 +1,6 @@
 // Copyright © 2023-2024 Apple Inc.
 
+#include <atomic>
 #include <cstdlib>
 #include <stdexcept>
 
@@ -7,6 +8,7 @@
 #include "mlx/backend/common/compiled.h"
 #include "mlx/backend/gpu/copy.h"
 #include "mlx/backend/metal/device.h"
+#include "mlx/backend/metal/k3_dispatch_receipt.h"
 #include "mlx/backend/metal/kernels.h"
 #include "mlx/backend/metal/reduce.h"
 #include "mlx/backend/metal/unary.h"
@@ -18,6 +20,8 @@
 namespace mlx::core {
 
 namespace {
+
+std::atomic<std::uint64_t> k3_affine6_q4_quad_dispatch_count{0};
 
 template <typename... Args>
 auto get_quantized_kernel_wrapped(
@@ -177,6 +181,16 @@ inline int add_gather_strides_and_shapes(
 }
 
 } // namespace
+
+extern "C" MLX_API std::uint64_t
+mlx_k3_affine6_q4_quad_dispatch_count() noexcept {
+  return k3_affine6_q4_quad_dispatch_count.load(std::memory_order_relaxed);
+}
+
+extern "C" MLX_API void
+mlx_k3_affine6_q4_quad_reset_dispatch_count() noexcept {
+  k3_affine6_q4_quad_dispatch_count.store(0, std::memory_order_relaxed);
+}
 
 void qmv_quad(
     const array& x,
@@ -395,6 +409,22 @@ bool k3_affine6_q4_quad_enabled() {
     }
     throw std::invalid_argument(
         "MLX_METAL_K3_AFFINE6_Q4_QUAD must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+bool k3_affine6_q4_dispatch_receipt_enabled() {
+  static const bool enabled = [] {
+    const char* value =
+        std::getenv("MLX_METAL_K3_AFFINE6_Q4_DISPATCH_RECEIPT");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q4_DISPATCH_RECEIPT must be exactly 0 or 1");
   }();
   return enabled;
 }
@@ -2015,6 +2045,10 @@ void dispatch_qmv(
       x.dtype() == bfloat16 && B == 1 && M == 4 &&
       is_k3_affine6_q4_quad_shape(x, w, scales, biases, K, N) &&
       k3_affine6_q4_quad_enabled()) {
+    if (k3_affine6_q4_dispatch_receipt_enabled()) {
+      k3_affine6_q4_quad_dispatch_count.fetch_add(
+          1, std::memory_order_relaxed);
+    }
     qmv_k3_affine6_q4_quad(
         x, w, scales, biases, out, group_size, bits, N, K, d, s, mode);
     return;
