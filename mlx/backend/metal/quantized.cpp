@@ -329,6 +329,61 @@ bool k3_affine6_q3_triplet_enabled() {
   return enabled;
 }
 
+bool k3_affine6_q3_triplet_v2_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V2");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V2 must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+// Rows per SIMD group for the v2 triplet.  A screened sweep over 1/2/4 on an
+// M3 Ultra found one row fastest for all three covered projections, including
+// the wide N=18432 one: the extra threadgroups are worth more than the shared
+// activation reads they give up.  The 1/2/4 override is retained so the choice
+// can be re-screened without a rebuild.
+int k3_affine6_q3_triplet_v2_rows(int N) {
+  static const int forced = [] {
+    const char* value =
+        std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V2_ROWS");
+    if (value == nullptr || std::string(value) == "auto") {
+      return 0;
+    }
+    const std::string text(value);
+    if (text == "1" || text == "2" || text == "4") {
+      return std::stoi(text);
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V2_ROWS must be auto, 1, 2 or 4");
+  }();
+  if (forced != 0) {
+    return forced;
+  }
+  return 1;
+}
+
+bool k3_affine8_q3_triplet_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE8_Q3_TRIPLET");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE8_Q3_TRIPLET must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool k3_packed_front_rowpair_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_PACKED_FRONT_ROWPAIR");
@@ -389,6 +444,46 @@ bool k3_affine2_scale_cache_enabled() {
 bool is_k3_affine8_rowtile_shape(int K, int N) {
   return (K == 7168 && (N == 896 || N == 3072 || N == 3584)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
+}
+
+// v2 scope: the three rank-local affine6 projections a width-three verifier
+// issues.  v1 covered only the two K=7168 shapes.
+// The six affine8/group-64 projections a MoE layer issues at width three:
+// routed_expert_up/down, the three shared-expert projections, and the router.
+bool is_k3_affine8_q3_triplet_shape(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    int K,
+    int N) {
+  const bool shape_pair = (K == 7168 && (N == 3584 || N == 3072 || N == 896)) ||
+      (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
+  return shape_pair && x.ndim() == 3 && x.shape(-3) == 1 && x.shape(-2) == 3 &&
+      x.shape(-1) == K && w.ndim() == 2 && w.shape(-2) == N &&
+      w.shape(-1) == K / 4 && w.dtype() == uint32 && scales.ndim() == 2 &&
+      scales.shape(-2) == N && scales.shape(-1) == K / 64 &&
+      scales.dtype() == bfloat16 && biases && biases->ndim() == 2 &&
+      biases->shape(-2) == N && biases->shape(-1) == K / 64 &&
+      biases->dtype() == bfloat16;
+}
+
+bool is_k3_affine6_q3_triplet_v2_shape(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    int K,
+    int N) {
+  const bool shape_pair = (K == 7168 && (N == 18432 || N == 6144)) ||
+      (K == 6144 && N == 7168);
+  return shape_pair && x.ndim() == 3 && x.shape(-3) == 1 && x.shape(-2) == 3 &&
+      x.shape(-1) == K && w.ndim() == 2 && w.shape(-2) == N &&
+      w.shape(-1) == K * 3 / 16 && w.dtype() == uint32 && scales.ndim() == 2 &&
+      scales.shape(-2) == N && scales.shape(-1) == K / 64 &&
+      scales.dtype() == bfloat16 && biases && biases->ndim() == 2 &&
+      biases->shape(-2) == N && biases->shape(-1) == K / 64 &&
+      biases->dtype() == bfloat16;
 }
 
 bool is_k3_affine6_q3_triplet_shape(
@@ -486,7 +581,7 @@ void qmv_k3_rowpair(
   compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
 }
 
-void qmv_k3_affine6_q3_triplet(
+void qmv_k3_affine8_q3_triplet(
     const array& x,
     const array& w,
     const array& scales,
@@ -499,7 +594,7 @@ void qmv_k3_affine6_q3_triplet(
     metal::Device& d,
     const Stream& s,
     const std::string& mode) {
-  constexpr int results_per_simdgroup = 4;
+  constexpr int results_per_simdgroup = 1;
   constexpr int num_simdgroups = 2;
   MTL::Size group_dims(32, num_simdgroups, 1);
   MTL::Size grid_dims(
@@ -513,14 +608,66 @@ void qmv_k3_affine6_q3_triplet(
   std::string type_string = get_type_string(x.dtype());
   concatenate(
       kname,
-      mode + "_qmv_triplet_",
+      "affine8_qmv_triplet_r1_",
       type_string,
       "_gs_",
       group_size,
       "_b_",
       bits);
   auto kernel = get_quantized_kernel_wrapped(
-      d, kname, "qmv_triplet", mode, type_string, group_size, bits);
+      d, kname, "affine8_qmv_triplet_r1", mode, type_string, group_size, bits);
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  int c = 0;
+  compute_encoder.set_input_array(w, c++);
+  compute_encoder.set_input_array(scales, c++);
+  compute_encoder.set_input_array(*biases, c++);
+  compute_encoder.set_input_array(x, c++);
+  compute_encoder.set_output_array(out, c++);
+  compute_encoder.set_bytes(K, c++);
+  compute_encoder.set_bytes(N, c++);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+void qmv_k3_affine6_q3_triplet(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    array& out,
+    int group_size,
+    int bits,
+    int N,
+    int K,
+    metal::Device& d,
+    const Stream& s,
+    const std::string& mode,
+    int results_per_simdgroup = 4) {
+  constexpr int num_simdgroups = 2;
+  MTL::Size group_dims(32, num_simdgroups, 1);
+  MTL::Size grid_dims(
+      1,
+      (N + results_per_simdgroup * num_simdgroups - 1) /
+          (results_per_simdgroup * num_simdgroups),
+      1);
+
+  const std::string variant = results_per_simdgroup == 1 ? "qmv_triplet_r1"
+      : results_per_simdgroup == 2                         ? "qmv_triplet_r2"
+                                                           : "qmv_triplet";
+  std::string kname;
+  kname.reserve(96);
+  std::string type_string = get_type_string(x.dtype());
+  concatenate(
+      kname,
+      mode + "_" + variant + "_",
+      type_string,
+      "_gs_",
+      group_size,
+      "_b_",
+      bits);
+  auto kernel = get_quantized_kernel_wrapped(
+      d, kname, variant, mode, type_string, group_size, bits);
 
   auto& compute_encoder = metal::get_command_encoder(s);
   compute_encoder.set_compute_pipeline_state(kernel);
@@ -1737,6 +1884,25 @@ void dispatch_qmv(
     const Stream& s,
     const std::string& mode) {
   int B = out.size() / M / N;
+  if (mode == "affine" && biases && group_size == 64 && bits == 8 &&
+      x.dtype() == bfloat16 && B == 1 && M == 3 &&
+      is_k3_affine8_q3_triplet_shape(x, w, scales, biases, K, N) &&
+      k3_affine8_q3_triplet_enabled()) {
+    qmv_k3_affine8_q3_triplet(
+        x, w, scales, biases, out, group_size, bits, N, K, d, s, mode);
+    return;
+  }
+  if (mode == "affine" && biases && group_size == 64 && bits == 6 &&
+      x.dtype() == bfloat16 && B == 1 && M == 3 &&
+      is_k3_affine6_q3_triplet_v2_shape(x, w, scales, biases, K, N) &&
+      k3_affine6_q3_triplet_v2_enabled()) {
+    // N=18432 already has 2304 threadgroups with four rows per SIMD group;
+    // the narrow projections need the one-row variant to fill the GPU.
+    qmv_k3_affine6_q3_triplet(
+        x, w, scales, biases, out, group_size, bits, N, K, d, s, mode,
+        k3_affine6_q3_triplet_v2_rows(N));
+    return;
+  }
   if (mode == "affine" && biases && group_size == 64 && bits == 6 &&
       x.dtype() == bfloat16 && B == 1 && M == 3 &&
       is_k3_affine6_q3_triplet_shape(x, w, scales, biases, K, N) &&
