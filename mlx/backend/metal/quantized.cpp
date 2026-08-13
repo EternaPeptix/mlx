@@ -399,6 +399,27 @@ bool k3_affine6_q4_quad_enabled() {
   return enabled;
 }
 
+const std::string& k3_affine6_q4_aux_metallib_path() {
+  static const std::string path = [] {
+    const char* value =
+        std::getenv("MLX_METAL_K3_AFFINE6_Q4_AUX_METALLIB");
+    if (value == nullptr || value[0] == '\0') {
+      return std::string{};
+    }
+    std::string path(value);
+    constexpr const char* suffix = ".metallib";
+    constexpr size_t suffix_size = 9;
+    if (path.front() != '/' || path.size() <= suffix_size ||
+        path.compare(path.size() - suffix_size, suffix_size, suffix) != 0) {
+      throw std::invalid_argument(
+          "MLX_METAL_K3_AFFINE6_Q4_AUX_METALLIB must be an absolute "
+          "path ending in .metallib");
+    }
+    return path;
+  }();
+  return path;
+}
+
 bool k3_packed_front_rowpair_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_PACKED_FRONT_ROWPAIR");
@@ -746,8 +767,15 @@ void qmv_k3_affine6_q4_quad(
       group_size,
       "_b_",
       bits);
-  auto kernel = get_quantized_kernel_wrapped(
-      d, kname, "qmv_k3_quad", mode, type_string, group_size, bits);
+  MTL::ComputePipelineState* kernel;
+  const auto& aux_metallib = k3_affine6_q4_aux_metallib_path();
+  if (aux_metallib.empty()) {
+    kernel = get_quantized_kernel_wrapped(
+        d, kname, "qmv_k3_quad", mode, type_string, group_size, bits);
+  } else {
+    auto library = d.get_library("k3_affine6_q4_quad_aux", aux_metallib);
+    kernel = d.get_kernel(kname, library);
+  }
 
   auto& compute_encoder = metal::get_command_encoder(s);
   compute_encoder.set_compute_pipeline_state(kernel);
