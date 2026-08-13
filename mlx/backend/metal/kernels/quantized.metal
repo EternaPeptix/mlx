@@ -223,6 +223,9 @@ instantiate_quantized_all() // clang-format on
 
 instantiate_quantized_rowtile(affine_qmv_rowtile, bfloat16_t, 64, 8, 2)
 instantiate_quantized(affine_qmv_triplet, bfloat16_t, 64, 6)
+instantiate_quantized(affine_qmv_triplet_r1, bfloat16_t, 64, 6)
+instantiate_quantized(affine_qmv_triplet_r2, bfloat16_t, 64, 6)
+instantiate_quantized(affine8_qmv_triplet_r1, bfloat16_t, 64, 8)
 
 instantiate_kernel(
     "affine2_gather_qmv_fast_bfloat16_t_gs_128_b_2",
