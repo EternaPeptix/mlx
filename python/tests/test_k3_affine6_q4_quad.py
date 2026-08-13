@@ -13,6 +13,8 @@ import mlx_tests
 
 
 _SELECTOR = "MLX_METAL_K3_AFFINE6_Q4_QUAD"
+_AUX_METALLIB = "MLX_METAL_K3_AFFINE6_Q4_AUX_METALLIB"
+_AMBIENT_AUX_METALLIB = os.environ.get(_AUX_METALLIB)
 _PRODUCTION_SHAPES = ((7168, 18432), (7168, 6144))
 
 
@@ -76,6 +78,14 @@ def selector_reached(m, k, n, *, layout="batch1", bits=6):
     return False
 
 
+def error_message(m, k, n, *, layout="batch1", bits=6):
+    try:
+        evaluate(m, k, n, layout=layout, bits=bits)
+    except (RuntimeError, ValueError) as error:
+        return str(error)
+    return None
+
+
 def main():
     mode = json.loads(sys.argv[1])["mode"]
     result = {}
@@ -93,6 +103,8 @@ def main():
         result["flat_m4"] = evaluate(4, 7168, 6144, layout="flat")
         result["neighbor_n"] = evaluate(4, 7168, 6152)
         result["affine8"] = evaluate(4, 7168, 6144, bits=8)
+    elif mode == "aux_probe":
+        result["error"] = error_message(4, 7168, 6144)
     else:
         raise ValueError(f"unknown mode {mode!r}")
     print(json.dumps(result, sort_keys=True))
@@ -103,13 +115,25 @@ if __name__ == "__main__":
 """
 
 
-def _run_child(mode: str, selector: str | None) -> dict:
+def _run_child(
+    mode: str,
+    selector: str | None,
+    aux_metallib: str | None = None,
+) -> dict:
     environment = os.environ.copy()
     environment["MLX_ENABLE_CACHE_THRASHING_CHECK"] = "0"
     if selector is None:
         environment.pop(_SELECTOR, None)
     else:
         environment[_SELECTOR] = selector
+    if aux_metallib is None and _AMBIENT_AUX_METALLIB is None:
+        environment.pop(_AUX_METALLIB, None)
+    else:
+        environment[_AUX_METALLIB] = (
+            aux_metallib
+            if aux_metallib is not None
+            else _AMBIENT_AUX_METALLIB
+        )
     completed = subprocess.run(
         [sys.executable, "-c", _CHILD_SOURCE, json.dumps({"mode": mode})],
         check=True,
@@ -166,6 +190,12 @@ class TestK3Affine6Q4Quad(mlx_tests.MLXTestCase):
         self.assertIn("flat_m4", controls)
         self.assertIn("neighbor_n", controls)
         self.assertIn("affine8", controls)
+
+    def test_auxiliary_metallib_path_is_strict(self):
+        probe = _run_child("aux_probe", "1", "relative.metallib")
+        self.assertIsNotNone(probe["error"])
+        self.assertIn(_AUX_METALLIB, probe["error"])
+        self.assertIn("absolute path ending in .metallib", probe["error"])
 
 
 if __name__ == "__main__":
