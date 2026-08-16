@@ -845,6 +845,10 @@ bool is_k3_affine8_rowtile_shape(int K, int N) {
 // issues.  v1 covered only the two K=7168 shapes.
 // The six affine8/group-64 projections a MoE layer issues at width three:
 // routed_expert_up/down, the three shared-expert projections, and the router.
+// The wider K=7168 cases are the exact authoritative packed views of the four
+// same-input MoE-front projections: shared gate/up (N=6144), router/latent down
+// (N=4480), or the complete front (N=10624).  They retain the same affine8
+// layout and width-three contract while removing two or three launches.
 bool is_k3_affine8_q3_triplet_shape(
     const array& x,
     const array& w,
@@ -852,7 +856,10 @@ bool is_k3_affine8_q3_triplet_shape(
     const std::optional<array>& biases,
     int K,
     int N) {
-  const bool shape_pair = (K == 7168 && (N == 3584 || N == 3072 || N == 896)) ||
+  const bool shape_pair =
+      (K == 7168 &&
+       (N == 896 || N == 3072 || N == 3584 || N == 4480 || N == 6144 ||
+        N == 10624)) ||
       (K == 3584 && N == 7168) || (K == 3072 && N == 7168);
   return shape_pair && x.ndim() == 3 && x.shape(-3) == 1 && x.shape(-2) == 3 &&
       x.shape(-1) == K && w.ndim() == 2 && w.shape(-2) == N &&
