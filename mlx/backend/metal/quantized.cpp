@@ -22,6 +22,10 @@ namespace mlx::core {
 
 namespace {
 
+std::atomic<std::uint64_t> k3_affine8_q3_triplet_dispatch_count{0};
+std::atomic<std::uint64_t> k3_affine8_q3_triplet_dispatch_count_n4480{0};
+std::atomic<std::uint64_t> k3_affine8_q3_triplet_dispatch_count_n6144{0};
+std::atomic<std::uint64_t> k3_affine8_q3_triplet_dispatch_count_n10624{0};
 std::atomic<std::uint64_t> k3_affine6_q4_quad_dispatch_count{0};
 
 template <typename... Args>
@@ -409,6 +413,40 @@ array quantize_dequantize_input(
 } // namespace
 
 extern "C" MLX_API std::uint64_t
+mlx_k3_affine8_q3_triplet_dispatch_count() noexcept {
+  return k3_affine8_q3_triplet_dispatch_count.load(std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t
+mlx_k3_affine8_q3_triplet_dispatch_count_n4480() noexcept {
+  return k3_affine8_q3_triplet_dispatch_count_n4480.load(
+      std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t
+mlx_k3_affine8_q3_triplet_dispatch_count_n6144() noexcept {
+  return k3_affine8_q3_triplet_dispatch_count_n6144.load(
+      std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t
+mlx_k3_affine8_q3_triplet_dispatch_count_n10624() noexcept {
+  return k3_affine8_q3_triplet_dispatch_count_n10624.load(
+      std::memory_order_relaxed);
+}
+
+extern "C" MLX_API void
+mlx_k3_affine8_q3_triplet_reset_dispatch_counts() noexcept {
+  k3_affine8_q3_triplet_dispatch_count.store(0, std::memory_order_relaxed);
+  k3_affine8_q3_triplet_dispatch_count_n4480.store(
+      0, std::memory_order_relaxed);
+  k3_affine8_q3_triplet_dispatch_count_n6144.store(
+      0, std::memory_order_relaxed);
+  k3_affine8_q3_triplet_dispatch_count_n10624.store(
+      0, std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t
 mlx_k3_affine6_q4_quad_dispatch_count() noexcept {
   return k3_affine6_q4_quad_dispatch_count.load(std::memory_order_relaxed);
 }
@@ -723,6 +761,22 @@ bool k3_affine8_q3_triplet_enabled() {
     }
     throw std::invalid_argument(
         "MLX_METAL_K3_AFFINE8_Q3_TRIPLET must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+bool k3_affine8_q3_dispatch_receipt_enabled() {
+  static const bool enabled = [] {
+    const char* value =
+        std::getenv("MLX_METAL_K3_AFFINE8_Q3_DISPATCH_RECEIPT");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE8_Q3_DISPATCH_RECEIPT must be exactly 0 or 1");
   }();
   return enabled;
 }
@@ -2409,6 +2463,20 @@ void dispatch_qmv(
       x.dtype() == bfloat16 && B == 1 && M == 3 &&
       is_k3_affine8_q3_triplet_shape(x, w, scales, biases, K, N) &&
       k3_affine8_q3_triplet_enabled()) {
+    if (k3_affine8_q3_dispatch_receipt_enabled()) {
+      k3_affine8_q3_triplet_dispatch_count.fetch_add(
+          1, std::memory_order_relaxed);
+      if (N == 4480) {
+        k3_affine8_q3_triplet_dispatch_count_n4480.fetch_add(
+            1, std::memory_order_relaxed);
+      } else if (N == 6144) {
+        k3_affine8_q3_triplet_dispatch_count_n6144.fetch_add(
+            1, std::memory_order_relaxed);
+      } else if (N == 10624) {
+        k3_affine8_q3_triplet_dispatch_count_n10624.fetch_add(
+            1, std::memory_order_relaxed);
+      }
+    }
     qmv_k3_affine8_q3_triplet(
         x, w, scales, biases, out, group_size, bits, N, K, d, s, mode);
     return;
