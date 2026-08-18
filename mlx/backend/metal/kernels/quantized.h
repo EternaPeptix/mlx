@@ -2938,6 +2938,115 @@ template <typename T, int group_size, int bits>
       simd_lid);
 }
 
+// K3 MoE slot merging (MLX_METAL_K3_MOE_SLOT_MERGE): up to four independent
+// triplet QMV dispatches that share the same kernel family, dtype, group
+// size, bit width, and K are packed into one launch.  Threadgroups are laid
+// out along grid.y with per-slot offsets (y_starts); each threadgroup finds
+// its slot, rebases tid.y, and runs the *identical* per-slot impl with the
+// identical arguments as the solo launch, so results are bit-exact.
+struct K3SlotMergeParams {
+  int in_vec_size;
+  int nslots;
+  int out_vec_sizes[4];
+  int slot_rows[4];
+  int y_starts[4];
+};
+
+#define MLX_K3_SLOT_MERGE_SELECT(member)                          \
+  (slot == 0 ? member##0                                          \
+             : (slot == 1 ? member##1 : (slot == 2 ? member##2 : member##3)))
+
+#define MLX_K3_SLOT_MERGE_ARGS(T)                                 \
+    const device uint32_t* w0 [[buffer(0)]],                      \
+    const device T* scales0 [[buffer(1)]],                        \
+    const device T* biases0 [[buffer(2)]],                        \
+    const device T* x0 [[buffer(3)]],                             \
+    device T* y0 [[buffer(4)]],                                   \
+    const device uint32_t* w1 [[buffer(5)]],                      \
+    const device T* scales1 [[buffer(6)]],                        \
+    const device T* biases1 [[buffer(7)]],                        \
+    const device T* x1 [[buffer(8)]],                             \
+    device T* y1 [[buffer(9)]],                                   \
+    const device uint32_t* w2 [[buffer(10)]],                     \
+    const device T* scales2 [[buffer(11)]],                       \
+    const device T* biases2 [[buffer(12)]],                       \
+    const device T* x2 [[buffer(13)]],                            \
+    device T* y2 [[buffer(14)]],                                  \
+    const device uint32_t* w3 [[buffer(15)]],                     \
+    const device T* scales3 [[buffer(16)]],                       \
+    const device T* biases3 [[buffer(17)]],                       \
+    const device T* x3 [[buffer(18)]],                            \
+    device T* y3 [[buffer(19)]],                                  \
+    const constant K3SlotMergeParams& params [[buffer(20)]],      \
+    uint3 tid [[threadgroup_position_in_grid]],                   \
+    uint simd_gid [[simdgroup_index_in_threadgroup]],             \
+    uint simd_lid [[thread_index_in_simdgroup]]
+
+#define MLX_K3_SLOT_MERGE_PROLOGUE()                              \
+  int slot = 0;                                                   \
+  {                                                               \
+    const int ty = int(tid.y);                                    \
+    for (int i = 1; i < 4; ++i) {                                 \
+      slot = (i < params.nslots && ty >= params.y_starts[i]) ? i : slot; \
+    }                                                             \
+  }                                                               \
+  const device uint32_t* w = MLX_K3_SLOT_MERGE_SELECT(w);         \
+  const device T* scales = MLX_K3_SLOT_MERGE_SELECT(scales);      \
+  const device T* biases = MLX_K3_SLOT_MERGE_SELECT(biases);      \
+  const device T* x = MLX_K3_SLOT_MERGE_SELECT(x);                \
+  device T* y = MLX_K3_SLOT_MERGE_SELECT(y);                      \
+  const uint3 t =                                                 \
+      uint3(tid.x, tid.y - uint(params.y_starts[slot]), 0)
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_triplet3_slot(MLX_K3_SLOT_MERGE_ARGS(T)) {
+  static_assert(bits == 6, "The K3 Q3 triplet v3 slot merge requires 6 bits");
+  MLX_K3_SLOT_MERGE_PROLOGUE();
+  const int rows = params.slot_rows[slot];
+  if (rows == 4) {
+    qmv_affine6_triplet_v3_impl<T, group_size, 4>(
+        w, scales, biases, x, y, params.in_vec_size,
+        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+  } else if (rows == 2) {
+    qmv_affine6_triplet_v3_impl<T, group_size, 2>(
+        w, scales, biases, x, y, params.in_vec_size,
+        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+  } else {
+    qmv_affine6_triplet_v3_impl<T, group_size, 1>(
+        w, scales, biases, x, y, params.in_vec_size,
+        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+  }
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_triplet5_slot(MLX_K3_SLOT_MERGE_ARGS(T)) {
+  static_assert(bits == 6, "The K3 Q3 triplet v5 slot merge requires 6 bits");
+  MLX_K3_SLOT_MERGE_PROLOGUE();
+  const int rows = params.slot_rows[slot];
+  if (rows == 4) {
+    qmv_affine6_triplet_v5_impl<T, group_size, 4, 4>(
+        w, scales, biases, x, y, params.in_vec_size,
+        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+  } else if (rows == 2) {
+    qmv_affine6_triplet_v5_impl<T, group_size, 2, 4>(
+        w, scales, biases, x, y, params.in_vec_size,
+        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+  } else {
+    qmv_affine6_triplet_v5_impl<T, group_size, 1, 4>(
+        w, scales, biases, x, y, params.in_vec_size,
+        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+  }
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine8_qmv_triplet_slot(MLX_K3_SLOT_MERGE_ARGS(T)) {
+  static_assert(bits == 8, "The K3 affine8 Q3 slot merge requires 8 bits");
+  MLX_K3_SLOT_MERGE_PROLOGUE();
+  qmv_affine8_triplet_impl<T, group_size, 1>(
+      w, scales, biases, x, y, params.in_vec_size,
+      params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+}
+
 template <typename T, const int group_size, const int bits, bool batched>
 [[kernel]] void affine_qmv(
     const device uint32_t* w [[buffer(0)]],

@@ -31,9 +31,15 @@ class MLX_API CommandEncoder {
 
   struct ConcurrentContext {
     ConcurrentContext(CommandEncoder& enc) : enc(enc) {
+      // A held-back K3 dispatch must never be dragged inside a concurrent
+      // region: dispatches encoded there are unordered with respect to each
+      // other and their outputs are recorded in concurrent_outputs_, which
+      // does not raise needs_barrier_ for readers inside the same region.
+      enc.k3_flush_pending();
       enc.concurrent_ = true;
     }
     ~ConcurrentContext() {
+      enc.k3_flush_pending();
       enc.concurrent_ = false;
       enc.prev_outputs_.insert(
           enc.concurrent_outputs_.begin(), enc.concurrent_outputs_.end());
@@ -61,7 +67,48 @@ class MLX_API CommandEncoder {
   void maybeInsertBarrier();
 
   void set_compute_pipeline_state(MTL::ComputePipelineState* kernel) {
+    k3_flush_pending();
     get_command_encoder()->setComputePipelineState(kernel);
+  }
+
+  // K3 slot-merge support: the quantized backend may hold back exactly one
+  // dispatch so that immediately-following compatible dispatches can be
+  // merged with it into a single kernel launch.  The pending dispatch is
+  // flushed before any other pipeline state is set, before explicit
+  // barriers, and before the encoder ends encoding, so its position in the
+  // command stream relative to every non-merged operation is preserved
+  // exactly.  The flush callback receives the raw state pointer; the
+  // shared_ptr keeps the state alive for the duration of the callback.
+  using K3PendingFlush = void (*)(CommandEncoder&, void*);
+  bool k3_has_pending() const {
+    return k3_pending_flush_ != nullptr;
+  }
+  const void* k3_pending_tag() const {
+    return k3_pending_tag_;
+  }
+  void* k3_pending_state() const {
+    return k3_pending_state_.get();
+  }
+  void k3_set_pending(
+      std::shared_ptr<void> state,
+      K3PendingFlush flush,
+      const void* tag) {
+    k3_flush_pending();
+    k3_pending_state_ = std::move(state);
+    k3_pending_flush_ = flush;
+    k3_pending_tag_ = tag;
+  }
+  void k3_flush_pending() {
+    if (k3_pending_flush_ == nullptr) {
+      return;
+    }
+    // Clear the pending slot before invoking the callback so that any
+    // encoder calls made while flushing do not recurse.
+    auto flush = k3_pending_flush_;
+    auto state = std::move(k3_pending_state_);
+    k3_pending_flush_ = nullptr;
+    k3_pending_tag_ = nullptr;
+    flush(*this, state.get());
   }
 
   template <typename Vec, typename = std::enable_if_t<is_vector_v<Vec>>>
@@ -134,6 +181,11 @@ class MLX_API CommandEncoder {
   // A map of prior command encoder outputs to their corresponding fence.
   std::unordered_map<const void*, NS::SharedPtr<MTL::Fence>> prev_ce_outputs_;
   std::mutex outputs_mtx_;
+
+  // K3 slot-merge pending dispatch (see k3_set_pending above).
+  std::shared_ptr<void> k3_pending_state_;
+  K3PendingFlush k3_pending_flush_{nullptr};
+  const void* k3_pending_tag_{nullptr};
 };
 
 class MLX_API Device {

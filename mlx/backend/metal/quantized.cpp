@@ -27,6 +27,14 @@ std::atomic<std::uint64_t> k3_affine8_q3_triplet_dispatch_count_n6144{0};
 std::atomic<std::uint64_t> k3_affine8_q3_triplet_dispatch_count_n10624{0};
 std::atomic<std::uint64_t> k3_affine6_q4_quad_dispatch_count{0};
 
+// K3 MoE slot merge attribution: dispatches routed through the deferral
+// path, kernel launches actually encoded, and launches that carried two or
+// more merged slots.  Counting is unconditional but the path itself is only
+// reachable when MLX_METAL_K3_MOE_SLOT_MERGE is exactly "1".
+std::atomic<std::uint64_t> k3_moe_slot_merge_deferred_count{0};
+std::atomic<std::uint64_t> k3_moe_slot_merge_flush_count{0};
+std::atomic<std::uint64_t> k3_moe_slot_merge_merged_flush_count{0};
+
 template <typename... Args>
 auto get_quantized_kernel_wrapped(
     metal::Device& d,
@@ -228,6 +236,26 @@ mlx_k3_affine6_q4_quad_dispatch_count() noexcept {
 extern "C" MLX_API void
 mlx_k3_affine6_q4_quad_reset_dispatch_count() noexcept {
   k3_affine6_q4_quad_dispatch_count.store(0, std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t
+mlx_k3_moe_slot_merge_deferred_count() noexcept {
+  return k3_moe_slot_merge_deferred_count.load(std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t mlx_k3_moe_slot_merge_flush_count() noexcept {
+  return k3_moe_slot_merge_flush_count.load(std::memory_order_relaxed);
+}
+
+extern "C" MLX_API std::uint64_t
+mlx_k3_moe_slot_merge_merged_flush_count() noexcept {
+  return k3_moe_slot_merge_merged_flush_count.load(std::memory_order_relaxed);
+}
+
+extern "C" MLX_API void mlx_k3_moe_slot_merge_reset_counts() noexcept {
+  k3_moe_slot_merge_deferred_count.store(0, std::memory_order_relaxed);
+  k3_moe_slot_merge_flush_count.store(0, std::memory_order_relaxed);
+  k3_moe_slot_merge_merged_flush_count.store(0, std::memory_order_relaxed);
 }
 
 void qmv_quad(
@@ -820,6 +848,269 @@ void qmv_k3_rowpair(
   compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
 }
 
+// ---------------------------------------------------------------------------
+// K3 MoE slot merging (MLX_METAL_K3_MOE_SLOT_MERGE).
+//
+// The K3 MoE front issues many small, mutually independent triplet QMV
+// launches back to back.  With the gate on, each such dispatch is held back
+// on the stream's command encoder instead of being encoded immediately;
+// immediately-following compatible dispatches (same kernel family, dtype,
+// group size, bits, and K, and no buffer hazards) are appended as extra
+// slots, and the group is encoded as a single kernel launch when any other
+// operation reaches the encoder (or when four slots have accumulated).  The
+// merged kernel runs the identical per-slot impl with identical arguments,
+// tid mapping, and accumulation order as the solo kernels, so outputs are
+// bit-exact.  A group that ends up with a single slot is encoded with the
+// original solo kernel.
+bool k3_moe_slot_merge_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_MOE_SLOT_MERGE");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_MOE_SLOT_MERGE must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+namespace {
+
+constexpr int k3_slot_merge_max_slots = 4;
+
+struct K3SlotMergeSlot {
+  array x;
+  array w;
+  array scales;
+  array biases;
+  array out;
+  int N;
+  int rows;
+  std::string solo_kname;
+  std::string solo_func;
+};
+
+struct K3SlotMergeState {
+  metal::Device* d;
+  std::string merged_kname_prefix;
+  std::string merged_func;
+  std::string mode;
+  std::string type_string;
+  int group_size;
+  int bits;
+  int K;
+  std::vector<K3SlotMergeSlot> slots;
+};
+
+// Mirrors struct K3SlotMergeParams in kernels/quantized.h.
+struct K3SlotMergeParamsHost {
+  int in_vec_size;
+  int nslots;
+  int out_vec_sizes[k3_slot_merge_max_slots];
+  int slot_rows[k3_slot_merge_max_slots];
+  int y_starts[k3_slot_merge_max_slots];
+};
+
+const char k3_slot_merge_tag_storage = 0;
+const void* const k3_slot_merge_tag = &k3_slot_merge_tag_storage;
+
+int k3_slot_merge_tgy(int N, int rows) {
+  constexpr int num_simdgroups = 2;
+  return (N + rows * num_simdgroups - 1) / (rows * num_simdgroups);
+}
+
+void k3_slot_merge_encode_solo(
+    metal::CommandEncoder& enc,
+    K3SlotMergeState& st,
+    K3SlotMergeSlot& sl) {
+  auto kernel = get_quantized_kernel_wrapped(
+      *st.d,
+      sl.solo_kname,
+      sl.solo_func,
+      st.mode,
+      st.type_string,
+      st.group_size,
+      st.bits);
+  enc.set_compute_pipeline_state(kernel);
+  int c = 0;
+  enc.set_input_array(sl.w, c++);
+  enc.set_input_array(sl.scales, c++);
+  enc.set_input_array(sl.biases, c++);
+  enc.set_input_array(sl.x, c++);
+  enc.set_output_array(sl.out, c++);
+  enc.set_bytes(st.K, c++);
+  enc.set_bytes(sl.N, c++);
+  MTL::Size group_dims(32, 2, 1);
+  MTL::Size grid_dims(1, k3_slot_merge_tgy(sl.N, sl.rows), 1);
+  enc.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+void k3_slot_merge_flush(metal::CommandEncoder& enc, void* p) {
+  auto* st = static_cast<K3SlotMergeState*>(p);
+  k3_moe_slot_merge_flush_count.fetch_add(1, std::memory_order_relaxed);
+  const int n = static_cast<int>(st->slots.size());
+  if (n == 1) {
+    k3_slot_merge_encode_solo(enc, *st, st->slots[0]);
+    return;
+  }
+  k3_moe_slot_merge_merged_flush_count.fetch_add(1, std::memory_order_relaxed);
+  std::string kname;
+  kname.reserve(96);
+  concatenate(
+      kname,
+      st->merged_kname_prefix + "_",
+      st->type_string,
+      "_gs_",
+      st->group_size,
+      "_b_",
+      st->bits);
+  auto kernel = get_quantized_kernel_wrapped(
+      *st->d,
+      kname,
+      st->merged_func,
+      st->mode,
+      st->type_string,
+      st->group_size,
+      st->bits);
+  enc.set_compute_pipeline_state(kernel);
+  K3SlotMergeParamsHost params{};
+  params.in_vec_size = st->K;
+  params.nslots = n;
+  int c = 0;
+  int y = 0;
+  for (int i = 0; i < k3_slot_merge_max_slots; ++i) {
+    // Unused slots are padded with the last real slot's buffers; the kernel
+    // never reads them (nslots guards slot selection).
+    auto& sl = st->slots[i < n ? i : n - 1];
+    enc.set_input_array(sl.w, c++);
+    enc.set_input_array(sl.scales, c++);
+    enc.set_input_array(sl.biases, c++);
+    enc.set_input_array(sl.x, c++);
+    if (i < n) {
+      enc.set_output_array(sl.out, c++);
+      params.out_vec_sizes[i] = sl.N;
+      params.slot_rows[i] = sl.rows;
+      params.y_starts[i] = y;
+      y += k3_slot_merge_tgy(sl.N, sl.rows);
+    } else {
+      enc.set_input_array(sl.out, c++);
+      params.out_vec_sizes[i] = 0;
+      params.slot_rows[i] = 1;
+      params.y_starts[i] = y;
+    }
+  }
+  enc.set_bytes(params, c++);
+  MTL::Size group_dims(32, 2, 1);
+  MTL::Size grid_dims(1, y, 1);
+  enc.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+bool k3_slot_merge_hazard(
+    const K3SlotMergeState& st,
+    const array& x,
+    const array& w,
+    const array& scales,
+    const array& biases,
+    const array& out) {
+  const void* in_bufs[4] = {
+      x.buffer().ptr(),
+      w.buffer().ptr(),
+      scales.buffer().ptr(),
+      biases.buffer().ptr()};
+  const void* out_buf = out.buffer().ptr();
+  for (auto& sl : st.slots) {
+    const void* sl_out = sl.out.buffer().ptr();
+    if (out_buf == sl_out) {
+      return true;
+    }
+    for (auto* b : in_bufs) {
+      if (b == sl_out) {
+        return true;
+      }
+    }
+    const void* sl_in[4] = {
+        sl.x.buffer().ptr(),
+        sl.w.buffer().ptr(),
+        sl.scales.buffer().ptr(),
+        sl.biases.buffer().ptr()};
+    for (auto* b : sl_in) {
+      if (out_buf == b) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+void k3_slot_merge_defer(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const array& biases,
+    array& out,
+    int group_size,
+    int bits,
+    int N,
+    int K,
+    metal::Device& d,
+    const Stream& s,
+    const std::string& mode,
+    std::string merged_kname_prefix,
+    std::string merged_func,
+    std::string solo_kname,
+    std::string solo_func,
+    int rows) {
+  auto& enc = metal::get_command_encoder(s);
+  std::string type_string = get_type_string(x.dtype());
+  k3_moe_slot_merge_deferred_count.fetch_add(1, std::memory_order_relaxed);
+  if (enc.k3_has_pending() && enc.k3_pending_tag() == k3_slot_merge_tag) {
+    auto* st = static_cast<K3SlotMergeState*>(enc.k3_pending_state());
+    if (st->d == &d && st->merged_kname_prefix == merged_kname_prefix &&
+        st->mode == mode && st->type_string == type_string &&
+        st->group_size == group_size && st->bits == bits && st->K == K &&
+        static_cast<int>(st->slots.size()) < k3_slot_merge_max_slots &&
+        !k3_slot_merge_hazard(*st, x, w, scales, biases, out)) {
+      st->slots.push_back(
+          {x,
+           w,
+           scales,
+           biases,
+           out,
+           N,
+           rows,
+           std::move(solo_kname),
+           std::move(solo_func)});
+      return;
+    }
+    enc.k3_flush_pending();
+  }
+  auto st = std::make_shared<K3SlotMergeState>();
+  st->d = &d;
+  st->merged_kname_prefix = std::move(merged_kname_prefix);
+  st->merged_func = std::move(merged_func);
+  st->mode = mode;
+  st->type_string = std::move(type_string);
+  st->group_size = group_size;
+  st->bits = bits;
+  st->K = K;
+  st->slots.push_back(
+      {x,
+       w,
+       scales,
+       biases,
+       out,
+       N,
+       rows,
+       std::move(solo_kname),
+       std::move(solo_func)});
+  enc.k3_set_pending(std::move(st), &k3_slot_merge_flush, k3_slot_merge_tag);
+}
+
+} // namespace
+
 void qmv_k3_affine8_q3_triplet(
     const array& x,
     const array& w,
@@ -853,6 +1144,27 @@ void qmv_k3_affine8_q3_triplet(
       group_size,
       "_b_",
       bits);
+  if (k3_moe_slot_merge_enabled() && mode == "affine") {
+    k3_slot_merge_defer(
+        x,
+        w,
+        scales,
+        *biases,
+        out,
+        group_size,
+        bits,
+        N,
+        K,
+        d,
+        s,
+        mode,
+        "affine8_qmv_triplet_slot",
+        "affine8_qmv_triplet_slot",
+        std::move(kname),
+        "affine8_qmv_triplet_r1",
+        results_per_simdgroup);
+    return;
+  }
   auto kernel = get_quantized_kernel_wrapped(
       d, kname, "affine8_qmv_triplet_r1", mode, type_string, group_size, bits);
 
@@ -916,6 +1228,30 @@ void qmv_k3_affine6_q3_triplet(
       group_size,
       "_b_",
       bits);
+  // Slot merging covers the v3 and v5 kernel families; other variants fall
+  // through to the solo dispatch below.
+  if (k3_moe_slot_merge_enabled() && mode == "affine" && (v5 || (v3 && !v4))) {
+    const char* merged = v5 ? "qmv_triplet5_slot" : "qmv_triplet3_slot";
+    k3_slot_merge_defer(
+        x,
+        w,
+        scales,
+        *biases,
+        out,
+        group_size,
+        bits,
+        N,
+        K,
+        d,
+        s,
+        mode,
+        mode + "_" + merged,
+        merged,
+        std::move(kname),
+        variant,
+        results_per_simdgroup);
+    return;
+  }
   auto kernel = get_quantized_kernel_wrapped(
       d, kname, variant, mode, type_string, group_size, bits);
 

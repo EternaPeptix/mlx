@@ -389,10 +389,15 @@ void CommandEncoder::dispatch_threads(
 }
 
 void CommandEncoder::barrier() {
+  k3_flush_pending();
   get_command_encoder()->memoryBarrier(MTL::BarrierScopeBuffers);
 }
 
 void CommandEncoder::end_encoding() {
+  // Encode any pending (deferred) K3 slot-merge dispatch before the compute
+  // encoder is closed so it lands in this encoder, ahead of any fence
+  // signaling.
+  k3_flush_pending();
   // Each command encoder has a unique fence. We also store a map of
   // all previous outputs of command encoders to their corresponding fence.
   // - The command encoder records its inputs and outputs.
