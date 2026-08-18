@@ -2945,8 +2945,8 @@ template <typename T, int group_size, int bits>
 // its slot, rebases tid.y, and runs the *identical* per-slot impl with the
 // identical arguments as the solo launch, so results are bit-exact.
 struct K3SlotMergeParams {
-  int in_vec_size;
   int nslots;
+  int in_vec_sizes[4];
   int out_vec_sizes[4];
   int slot_rows[4];
   int y_starts[4];
@@ -2995,6 +2995,8 @@ struct K3SlotMergeParams {
   const device T* biases = MLX_K3_SLOT_MERGE_SELECT(biases);      \
   const device T* x = MLX_K3_SLOT_MERGE_SELECT(x);                \
   device T* y = MLX_K3_SLOT_MERGE_SELECT(y);                      \
+  const constant int& in_vec_size = params.in_vec_sizes[slot];    \
+  const constant int& out_vec_size = params.out_vec_sizes[slot];  \
   const uint3 t =                                                 \
       uint3(tid.x, tid.y - uint(params.y_starts[slot]), 0)
 
@@ -3005,16 +3007,16 @@ template <typename T, const int group_size, const int bits>
   const int rows = params.slot_rows[slot];
   if (rows == 4) {
     qmv_affine6_triplet_v3_impl<T, group_size, 4>(
-        w, scales, biases, x, y, params.in_vec_size,
-        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+        w, scales, biases, x, y, in_vec_size,
+        out_vec_size, t, simd_gid, simd_lid);
   } else if (rows == 2) {
     qmv_affine6_triplet_v3_impl<T, group_size, 2>(
-        w, scales, biases, x, y, params.in_vec_size,
-        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+        w, scales, biases, x, y, in_vec_size,
+        out_vec_size, t, simd_gid, simd_lid);
   } else {
     qmv_affine6_triplet_v3_impl<T, group_size, 1>(
-        w, scales, biases, x, y, params.in_vec_size,
-        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+        w, scales, biases, x, y, in_vec_size,
+        out_vec_size, t, simd_gid, simd_lid);
   }
 }
 
@@ -3025,16 +3027,16 @@ template <typename T, const int group_size, const int bits>
   const int rows = params.slot_rows[slot];
   if (rows == 4) {
     qmv_affine6_triplet_v5_impl<T, group_size, 4, 4>(
-        w, scales, biases, x, y, params.in_vec_size,
-        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+        w, scales, biases, x, y, in_vec_size,
+        out_vec_size, t, simd_gid, simd_lid);
   } else if (rows == 2) {
     qmv_affine6_triplet_v5_impl<T, group_size, 2, 4>(
-        w, scales, biases, x, y, params.in_vec_size,
-        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+        w, scales, biases, x, y, in_vec_size,
+        out_vec_size, t, simd_gid, simd_lid);
   } else {
     qmv_affine6_triplet_v5_impl<T, group_size, 1, 4>(
-        w, scales, biases, x, y, params.in_vec_size,
-        params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+        w, scales, biases, x, y, in_vec_size,
+        out_vec_size, t, simd_gid, simd_lid);
   }
 }
 
@@ -3043,8 +3045,8 @@ template <typename T, const int group_size, const int bits>
   static_assert(bits == 8, "The K3 affine8 Q3 slot merge requires 8 bits");
   MLX_K3_SLOT_MERGE_PROLOGUE();
   qmv_affine8_triplet_impl<T, group_size, 1>(
-      w, scales, biases, x, y, params.in_vec_size,
-      params.out_vec_sizes[slot], t, simd_gid, simd_lid);
+      w, scales, biases, x, y, in_vec_size,
+      out_vec_size, t, simd_gid, simd_lid);
 }
 
 template <typename T, const int group_size, const int bits, bool batched>

@@ -888,6 +888,7 @@ struct K3SlotMergeSlot {
   array biases;
   array out;
   int N;
+  int K;
   int rows;
   std::string solo_kname;
   std::string solo_func;
@@ -901,14 +902,13 @@ struct K3SlotMergeState {
   std::string type_string;
   int group_size;
   int bits;
-  int K;
   std::vector<K3SlotMergeSlot> slots;
 };
 
 // Mirrors struct K3SlotMergeParams in kernels/quantized.h.
 struct K3SlotMergeParamsHost {
-  int in_vec_size;
   int nslots;
+  int in_vec_sizes[k3_slot_merge_max_slots];
   int out_vec_sizes[k3_slot_merge_max_slots];
   int slot_rows[k3_slot_merge_max_slots];
   int y_starts[k3_slot_merge_max_slots];
@@ -941,7 +941,7 @@ void k3_slot_merge_encode_solo(
   enc.set_input_array(sl.biases, c++);
   enc.set_input_array(sl.x, c++);
   enc.set_output_array(sl.out, c++);
-  enc.set_bytes(st.K, c++);
+  enc.set_bytes(sl.K, c++);
   enc.set_bytes(sl.N, c++);
   MTL::Size group_dims(32, 2, 1);
   MTL::Size grid_dims(1, k3_slot_merge_tgy(sl.N, sl.rows), 1);
@@ -977,7 +977,6 @@ void k3_slot_merge_flush(metal::CommandEncoder& enc, void* p) {
       st->bits);
   enc.set_compute_pipeline_state(kernel);
   K3SlotMergeParamsHost params{};
-  params.in_vec_size = st->K;
   params.nslots = n;
   int c = 0;
   int y = 0;
@@ -989,6 +988,7 @@ void k3_slot_merge_flush(metal::CommandEncoder& enc, void* p) {
     enc.set_input_array(sl.scales, c++);
     enc.set_input_array(sl.biases, c++);
     enc.set_input_array(sl.x, c++);
+    params.in_vec_sizes[i] = sl.K;
     if (i < n) {
       enc.set_output_array(sl.out, c++);
       params.out_vec_sizes[i] = sl.N;
@@ -1070,7 +1070,7 @@ void k3_slot_merge_defer(
     auto* st = static_cast<K3SlotMergeState*>(enc.k3_pending_state());
     if (st->d == &d && st->merged_kname_prefix == merged_kname_prefix &&
         st->mode == mode && st->type_string == type_string &&
-        st->group_size == group_size && st->bits == bits && st->K == K &&
+        st->group_size == group_size && st->bits == bits &&
         static_cast<int>(st->slots.size()) < k3_slot_merge_max_slots &&
         !k3_slot_merge_hazard(*st, x, w, scales, biases, out)) {
       st->slots.push_back(
@@ -1080,6 +1080,7 @@ void k3_slot_merge_defer(
            biases,
            out,
            N,
+           K,
            rows,
            std::move(solo_kname),
            std::move(solo_func)});
@@ -1095,7 +1096,6 @@ void k3_slot_merge_defer(
   st->type_string = std::move(type_string);
   st->group_size = group_size;
   st->bits = bits;
-  st->K = K;
   st->slots.push_back(
       {x,
        w,
@@ -1103,6 +1103,7 @@ void k3_slot_merge_defer(
        biases,
        out,
        N,
+       K,
        rows,
        std::move(solo_kname),
        std::move(solo_func)});

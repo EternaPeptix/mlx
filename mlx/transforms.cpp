@@ -256,15 +256,18 @@ bool k3_slot_merge_reorder_enabled() {
   return enabled;
 }
 
+// The contraction length K is deliberately *not* part of the signature: the
+// merged kernel carries a per-slot in_vec_size, so matmuls that differ only in
+// K still merge.  That matters for the two MoE down-projections, which have
+// different K and would otherwise each need their own launch.
 struct K3MergeSig {
   int group_size{0};
   int bits{0};
   int mode{0};
   int stream{0};
-  int64_t k{0};
   bool operator==(const K3MergeSig& o) const {
     return group_size == o.group_size && bits == o.bits && mode == o.mode &&
-        stream == o.stream && k == o.k;
+        stream == o.stream;
   }
 };
 
@@ -293,7 +296,6 @@ bool k3_merge_signature(const array& a, K3MergeSig& sig) {
   sig.bits = bits;
   sig.mode = static_cast<int>(mode);
   sig.stream = a.primitive().stream().index;
-  sig.k = x.shape(-1);
   return true;
 }
 
