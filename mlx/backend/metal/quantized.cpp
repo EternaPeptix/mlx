@@ -436,6 +436,21 @@ int k3_affine6_q3_triplet_v2_rows(int N) {
   return 1;
 }
 
+bool k3_affine6_q3_triplet_v4_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V4");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V4 must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool k3_affine6_q3_triplet_v3_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V3");
@@ -836,10 +851,13 @@ void qmv_k3_affine6_q3_triplet(
   // The v3 kernels unpack each weight block once and run the affine-8-style
   // eight-FMA row accumulation; selected by MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V3.
   const bool v3 = k3_affine6_q3_triplet_v3_enabled();
+  const bool v4 = k3_affine6_q3_triplet_v4_enabled();
+  const char* r1 = v4 ? "qmv_triplet4_r1" : v3 ? "qmv_triplet3_r1" : "qmv_triplet_r1";
+  const char* r2 = v4 ? "qmv_triplet4_r2" : v3 ? "qmv_triplet3_r2" : "qmv_triplet_r2";
+  const char* r4 = v4 ? "qmv_triplet4_r4" : v3 ? "qmv_triplet3_r4" : "qmv_triplet";
   const std::string variant = results_per_simdgroup == 1
-      ? (v3 ? "qmv_triplet3_r1" : "qmv_triplet_r1")
-      : results_per_simdgroup == 2 ? (v3 ? "qmv_triplet3_r2" : "qmv_triplet_r2")
-                                   : (v3 ? "qmv_triplet3_r4" : "qmv_triplet");
+      ? r1
+      : results_per_simdgroup == 2 ? r2 : r4;
   std::string kname;
   kname.reserve(96);
   std::string type_string = get_type_string(x.dtype());

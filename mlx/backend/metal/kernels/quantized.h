@@ -1024,6 +1024,141 @@ inline float qdot_affine6_triplet_block(
   return scale * accum + sum * bias;
 }
 
+// Bit-exact ALU-lean variant of qdot_affine6_triplet_block.  Every one of
+// v2's twelve partial products is an exactly representable fp32 value
+// (a <= 8-bit integer times a bf16 input), so computing the SAME values via
+// integer shifts on the packed bytes -- instead of masked wide products
+// against pre-scaled inputs -- changes no bits as long as the twelve
+// accum additions and the x-sum tree keep v2's exact order.  This drops
+// the per-row scale-prep multiplies; the twelve weight-part floats are
+// hoisted by the caller and shared across the three input rows.
+template <typename T>
+inline float qdot_affine6_v4_block(
+    const device T* x, thread const float* wp, float scale, float bias) {
+  float sum = 0.0f;
+  float accum = 0.0f;
+
+  sum += x[0] + x[1] + x[2] + x[3];
+  accum += wp[0] * static_cast<float>(x[0]);
+  accum += wp[1] * static_cast<float>(x[1]);
+  accum += wp[2] * static_cast<float>(x[1]);
+  accum += wp[3] * static_cast<float>(x[2]);
+  accum += wp[4] * static_cast<float>(x[2]);
+  accum += wp[5] * static_cast<float>(x[3]);
+
+  sum += x[4] + x[5] + x[6] + x[7];
+  accum += wp[6] * static_cast<float>(x[4]);
+  accum += wp[7] * static_cast<float>(x[5]);
+  accum += wp[8] * static_cast<float>(x[5]);
+  accum += wp[9] * static_cast<float>(x[6]);
+  accum += wp[10] * static_cast<float>(x[6]);
+  accum += wp[11] * static_cast<float>(x[7]);
+
+  return scale * accum + sum * bias;
+}
+
+// v2 partial-product identities (value-exact, so bit-exact under v2's add
+// order):
+//   (p0.x & 0x3f) * x0          == (p0.x & 0x3f)        * x[0]
+//   (p0.x & 0xc0) * (x1/64)     == (p0.x >> 6)          * x[1]
+//   (p0.y & 0x0f) * (x1*256/64) == ((p0.y & 0x0f) << 2) * x[1]
+//   (p0.y & 0xf0) * (x2/16)     == (p0.y >> 4)          * x[2]
+//   (p1.x & 0x03) * (x2*256/16) == ((p1.x & 0x03) << 4) * x[2]
+//   (p1.x & 0xfc) * (x3/4)      == (p1.x >> 2)          * x[3]
+METAL_FUNC void unpack_affine6_v4_parts(
+    uchar2 p0, uchar2 p1, uchar2 p2, thread float* wp) {
+  wp[0] = p0.x & 0x3f;
+  wp[1] = p0.x >> 6;
+  wp[2] = (p0.y & 0x0f) << 2;
+  wp[3] = p0.y >> 4;
+  wp[4] = (p1.x & 0x03) << 4;
+  wp[5] = p1.x >> 2;
+  wp[6] = p1.y & 0x3f;
+  wp[7] = p1.y >> 6;
+  wp[8] = (p2.x & 0x0f) << 2;
+  wp[9] = p2.x >> 4;
+  wp[10] = (p2.y & 0x03) << 4;
+  wp[11] = p2.y >> 2;
+}
+
+template <typename T, int group_size, int results_per_simdgroup = 4>
+METAL_FUNC void qmv_affine6_triplet_v4_impl(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int bits = 6;
+  constexpr int packs_per_thread = 2;
+  constexpr int num_simdgroups = 2;
+  constexpr int pack_factor = get_pack_factor<bits, 32>();
+  constexpr int bytes_per_pack = get_bytes_per_pack<bits, 32>();
+  constexpr int values_per_thread = pack_factor * packs_per_thread;
+  constexpr int bytes_per_thread = packs_per_thread * bytes_per_pack;
+  constexpr int block_size = values_per_thread * SIMD_SIZE;
+  constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+  const device uint8_t* ws = reinterpret_cast<const device uint8_t*>(w);
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+  const int out_row = tid.y * (num_simdgroups * results_per_simdgroup) +
+      simd_gid * results_per_simdgroup;
+
+  ws += out_row * in_vec_size_w + simd_lid * bytes_per_thread;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += simd_lid * values_per_thread;
+  y += out_row;
+
+#pragma clang loop unroll(disable)
+  for (int row = 0; row < results_per_simdgroup; ++row) {
+    const device uint8_t* row_w = ws + row * in_vec_size_w;
+    const device T* row_scale = scales + row * in_vec_size_g;
+    const device T* row_bias = biases + row * in_vec_size_g;
+    const device T* x_block = x;
+    float result0 = 0.0f;
+    float result1 = 0.0f;
+    float result2 = 0.0f;
+
+    for (int k = 0; k < in_vec_size; k += block_size) {
+      const device uchar2* packed =
+          reinterpret_cast<const device uchar2*>(row_w);
+      const uchar2 packed0 = packed[0];
+      const uchar2 packed1 = packed[1];
+      const uchar2 packed2 = packed[2];
+      const float scale = row_scale[0];
+      const float bias = row_bias[0];
+
+      float wp[12];
+      unpack_affine6_v4_parts(packed0, packed1, packed2, wp);
+      result0 += qdot_affine6_v4_block(x_block, wp, scale, bias);
+      result1 +=
+          qdot_affine6_v4_block(x_block + in_vec_size, wp, scale, bias);
+      result2 +=
+          qdot_affine6_v4_block(x_block + 2 * in_vec_size, wp, scale, bias);
+
+      row_w += block_size * bytes_per_pack / pack_factor;
+      row_scale += block_size / group_size;
+      row_bias += block_size / group_size;
+      x_block += block_size;
+    }
+
+    result0 = simd_sum(result0);
+    result1 = simd_sum(result1);
+    result2 = simd_sum(result2);
+    if (simd_lid == 0) {
+      y[row] = static_cast<T>(result0);
+      y[out_vec_size + row] = static_cast<T>(result1);
+      y[2 * out_vec_size + row] = static_cast<T>(result2);
+    }
+  }
+}
+
 // ALU-lean sibling of qmv_affine6_triplet_impl.  The 6-bit values straddle
 // byte boundaries, and the v2 block pays twelve masked partial-product FMAs
 // plus ten scale-prep multiplies per input row to avoid shifting.  Here the
@@ -2469,6 +2604,60 @@ template <typename T, const int group_size, const int bits>
     uint simd_lid [[thread_index_in_simdgroup]]) {
   static_assert(bits == 6, "The K3 Q3 triplet v3 requires 6 bits");
   qmv_affine6_triplet_v3_impl<T, group_size, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_triplet4_r1(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 triplet v4 requires 6 bits");
+  qmv_affine6_triplet_v4_impl<T, group_size, 1>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_triplet4_r2(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 triplet v4 requires 6 bits");
+  qmv_affine6_triplet_v4_impl<T, group_size, 2>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_triplet4_r4(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 triplet v4 requires 6 bits");
+  qmv_affine6_triplet_v4_impl<T, group_size, 4>(
       w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
       simd_lid);
 }
