@@ -1308,6 +1308,92 @@ METAL_FUNC void qmv_rowtile_impl(
   }
 }
 
+
+template <typename T, int group_size, int bits, int NA>
+METAL_FUNC void qmv_k3_crossrow_wide(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    const int first_m,
+    const int out_row,
+    uint simd_lid) {
+  static_assert(bits == 8, "K3 crossrow QMV is specialized for 8-bit affine");
+  static_assert(NA >= 2 && NA <= 4, "K3 crossrow QMV covers NA in [2, 4]");
+  constexpr int packs_per_thread = 2;
+  constexpr int results_per_simdgroup = 4;
+  constexpr int pack_factor = get_pack_factor<bits, 32>();
+  constexpr int bytes_per_pack = get_bytes_per_pack<bits, 32>();
+  constexpr int values_per_thread = pack_factor * packs_per_thread;
+  constexpr int block_size = values_per_thread * SIMD_SIZE;
+  constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+  typedef float U;
+  typedef vec<U, NA> VF;
+
+  const device uint8_t* ws = (const device uint8_t*)w;
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+
+  ws += out_row * in_vec_size_w + simd_lid * packs_per_thread * bytes_per_pack;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += first_m * in_vec_size + simd_lid * values_per_thread;
+  y += first_m * out_vec_size + out_row;
+
+  VF result[results_per_simdgroup];
+  for (int row = 0; row < results_per_simdgroup; ++row) {
+    result[row] = VF(0.0f);
+  }
+
+  for (int k = 0; k < in_vec_size; k += block_size) {
+    // Cross-row sharing (mlxfast qmv_fast_crossrow structure): the NA input
+    // rows live in vector lanes, so each weight byte is read once and applied
+    // to every row with one vector FMA.  Per-lane float order is identical to
+    // qmv_rowtile_impl's scalar path, keeping the output bit-exact.
+    VF a[values_per_thread];
+    VF sums = VF(0.0f);
+    for (int m = 0; m < NA; ++m) {
+      const device T* xm = x + m * in_vec_size;
+      for (int i = 0; i < values_per_thread; ++i) {
+        U v = xm[i];
+        a[i][m] = v;
+        sums[m] += v;
+      }
+    }
+
+    for (int row = 0; row < results_per_simdgroup; ++row) {
+      auto wl = (const device uint8_t*)(ws + row * in_vec_size_w);
+      const device T* sl = scales + row * in_vec_size_g;
+      const device T* bl = biases + row * in_vec_size_g;
+      U s = sl[0];
+      U b = bl[0];
+      VF accum = VF(0.0f);
+      for (int i = 0; i < values_per_thread; ++i) {
+        accum += a[i] * U(wl[i]);
+      }
+      result[row] += s * accum + sums * b;
+    }
+
+    ws += block_size * bytes_per_pack / pack_factor;
+    scales += block_size / group_size;
+    biases += block_size / group_size;
+    x += block_size;
+  }
+
+  for (int row = 0; row < results_per_simdgroup; ++row) {
+    for (int m = 0; m < NA; ++m) {
+      const U reduced = simd_sum(result[row][m]);
+      if (simd_lid == 0) {
+        y[m * out_vec_size + row] = static_cast<T>(reduced);
+      }
+    }
+  }
+}
+
 template <typename T, int group_size, int bits>
 METAL_FUNC void qmv_impl(
     const device uint32_t* w,
@@ -2064,6 +2150,41 @@ template <typename T, int group_size, int bits, int rows_per_threadgroup>
       tid,
       simd_gid,
       simd_lid);
+}
+
+
+template <typename T, int group_size, int bits, int rows_per_threadgroup>
+[[kernel]] void affine_qmv_crossrow(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    const constant int& M [[buffer(7)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int num_simdgroups = 2;
+  constexpr int results_per_simdgroup = 4;
+  const int first_m = int(tid.x) * rows_per_threadgroup;
+  if (first_m >= M) {
+    return;
+  }
+  const int out_row = int(tid.y) * (num_simdgroups * results_per_simdgroup) +
+      int(simd_gid) * results_per_simdgroup;
+  // The host only routes M with a tail of 0 or 2 here, so the ragged group is
+  // always a valid two-row call; no in-kernel bounds guard is needed.
+  if (M - first_m >= rows_per_threadgroup) {
+    qmv_k3_crossrow_wide<T, group_size, bits, rows_per_threadgroup>(
+        w, scales, biases, x, y, in_vec_size, out_vec_size,
+        first_m, out_row, simd_lid);
+  } else {
+    qmv_k3_crossrow_wide<T, group_size, bits, 2>(
+        w, scales, biases, x, y, in_vec_size, out_vec_size,
+        first_m, out_row, simd_lid);
+  }
 }
 
 template <typename T, int group_size, int bits>

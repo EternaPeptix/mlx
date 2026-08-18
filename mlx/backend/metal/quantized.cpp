@@ -366,6 +366,21 @@ bool k3_affine8_rowpair_enabled() {
   return enabled;
 }
 
+bool k3_affine8_crossrow_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE8_CROSSROW");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE8_CROSSROW must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool k3_affine6_q3_triplet_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET");
@@ -677,7 +692,14 @@ void qmv_k3_rowpair(
     const std::string& mode) {
   constexpr int results_per_simdgroup = 4;
   constexpr int num_simdgroups = 2;
-  constexpr int rows_per_threadgroup = 2;
+  // Cross-row sharing (mlxfast qmv_fast_crossrow port): the vectorized
+  // crossrow kernel streams each weight byte once for a 3-row x-group
+  // (3+3+2 at M = 8), cutting weight traffic 25% versus pairs while its
+  // vec<float, NA> lanes keep the register tile at pair size.  It wins on
+  // every K3 rowpair shape; the tail group must have >= 2 rows, so it only
+  // takes M % 3 != 1.
+  const bool crossrow = k3_affine8_crossrow_enabled() && (M % 3) != 1;
+  const int rows_per_threadgroup = crossrow ? 3 : 2;
   MTL::Size group_dims(32, num_simdgroups, 1);
   MTL::Size grid_dims(
       (M + rows_per_threadgroup - 1) / rows_per_threadgroup,
@@ -685,12 +707,13 @@ void qmv_k3_rowpair(
           (results_per_simdgroup * num_simdgroups),
       1);
 
+  const char* base = crossrow ? "qmv_crossrow" : "qmv_rowtile";
   std::string kname;
   kname.reserve(96);
   std::string type_string = get_type_string(x.dtype());
   concatenate(
       kname,
-      mode + "_qmv_rowtile_",
+      mode + "_" + base + "_",
       type_string,
       "_gs_",
       group_size,
@@ -701,7 +724,7 @@ void qmv_k3_rowpair(
   auto kernel = get_quantized_kernel_wrapped(
       d,
       kname,
-      "qmv_rowtile",
+      base,
       mode,
       type_string,
       group_size,
