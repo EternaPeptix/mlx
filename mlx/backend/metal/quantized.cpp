@@ -466,6 +466,57 @@ bool k3_affine6_q3_triplet_v5_enabled() {
   return enabled;
 }
 
+// M=8 ("octet") sibling of the affine6 Q3 triplet, for width-8 speculative
+// verify.  Off by default; the width-3 path is unaffected either way.
+bool k3_affine6_q3_octet_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_OCTET");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_OCTET must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+// Which octet kernel to launch.  "r<n>" crack the 6-bit stream sixteen values
+// at a time and carry n output rows per SIMD group; "n<n>" crack it eight at a
+// time, which halves the live weight registers and is the only way n=4 or 8
+// fits.  More rows per SIMD group means fewer SIMD groups each streaming all
+// eight x rows, so the x-side work amortizes -- until occupancy gives way.
+// This override exists for tuning; leaving it unset picks the measured winner.
+std::string k3_affine6_q3_octet_variant(int N) {
+  static const std::string forced = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_OCTET_VARIANT");
+    if (value == nullptr) {
+      return std::string("auto");
+    }
+    const std::string text(value);
+    if (text == "auto" || text == "r1" || text == "r2" || text == "r4" ||
+        text == "n2" || text == "n4" || text == "n8") {
+      return text;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_OCTET_VARIANT must be auto, r1, r2, r4, n2, "
+        "n4 or n8");
+  }();
+  if (forced != "auto") {
+    return forced;
+  }
+  // Measured on M3 Max for both K3 expert shapes (N=18432 and N=6144): n4 is
+  // the fastest at 1.39x / 1.43x the width-3 launch, ahead of r2 at 1.55x.
+  return "n4";
+}
+
+// Output rows per SIMD group implied by an octet variant name.
+int k3_affine6_q3_octet_rows(const std::string& variant) {
+  return variant.back() - '0';
+}
+
 // Rows per SIMD group for the v5 triplet.  Unlike v2/v3 the v5 kernel walks
 // its output rows interleaved inside the K loop, so extra rows amortize the
 // per-iteration x loads instead of merely shrinking the grid.
@@ -717,6 +768,24 @@ bool is_k3_affine6_q3_triplet_shape(
       biases->shape(-1) == 112 && biases->dtype() == bfloat16;
 }
 
+// Same K/N/weight-layout envelope as the width-3 triplet predicate, with the
+// activation row count widened from three to eight.
+bool is_k3_affine6_q3_octet_shape(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    int K,
+    int N) {
+  return K == 7168 && (N == 18432 || N == 6144) && x.ndim() == 3 &&
+      x.shape(-3) == 1 && x.shape(-2) == 8 && x.shape(-1) == 7168 &&
+      w.ndim() == 2 && w.shape(-2) == N && w.shape(-1) == 1344 &&
+      w.dtype() == uint32 && scales.ndim() == 2 && scales.shape(-2) == N &&
+      scales.shape(-1) == 112 && scales.dtype() == bfloat16 && biases &&
+      biases->ndim() == 2 && biases->shape(-2) == N &&
+      biases->shape(-1) == 112 && biases->dtype() == bfloat16;
+}
+
 bool is_k3_affine6_q4_quad_shape(
     const array& x,
     const array& w,
@@ -905,6 +974,57 @@ void qmv_k3_affine6_q3_triplet(
   const std::string variant = results_per_simdgroup == 1
       ? r1
       : results_per_simdgroup == 2 ? r2 : r4;
+  std::string kname;
+  kname.reserve(96);
+  std::string type_string = get_type_string(x.dtype());
+  concatenate(
+      kname,
+      mode + "_" + variant + "_",
+      type_string,
+      "_gs_",
+      group_size,
+      "_b_",
+      bits);
+  auto kernel = get_quantized_kernel_wrapped(
+      d, kname, variant, mode, type_string, group_size, bits);
+
+  auto& compute_encoder = metal::get_command_encoder(s);
+  compute_encoder.set_compute_pipeline_state(kernel);
+  int c = 0;
+  compute_encoder.set_input_array(w, c++);
+  compute_encoder.set_input_array(scales, c++);
+  compute_encoder.set_input_array(*biases, c++);
+  compute_encoder.set_input_array(x, c++);
+  compute_encoder.set_output_array(out, c++);
+  compute_encoder.set_bytes(K, c++);
+  compute_encoder.set_bytes(N, c++);
+  compute_encoder.dispatch_threadgroups(grid_dims, group_dims);
+}
+
+void qmv_k3_affine6_q3_octet(
+    const array& x,
+    const array& w,
+    const array& scales,
+    const std::optional<array>& biases,
+    array& out,
+    int group_size,
+    int bits,
+    int N,
+    int K,
+    metal::Device& d,
+    const Stream& s,
+    const std::string& mode,
+    const std::string& octet_variant) {
+  constexpr int num_simdgroups = 2;
+  const int results_per_simdgroup = k3_affine6_q3_octet_rows(octet_variant);
+  MTL::Size group_dims(32, num_simdgroups, 1);
+  MTL::Size grid_dims(
+      1,
+      (N + results_per_simdgroup * num_simdgroups - 1) /
+          (results_per_simdgroup * num_simdgroups),
+      1);
+
+  const std::string variant = "qmv_octet_" + octet_variant;
   std::string kname;
   kname.reserve(96);
   std::string type_string = get_type_string(x.dtype());
@@ -2223,6 +2343,26 @@ void dispatch_qmv(
         k3_affine6_q3_triplet_v5_enabled()
             ? k3_affine6_q3_triplet_v5_rows(N)
             : k3_affine6_q3_triplet_v2_rows(N));
+    return;
+  }
+  if (mode == "affine" && biases && group_size == 64 && bits == 6 &&
+      x.dtype() == bfloat16 && B == 1 && M == 8 &&
+      is_k3_affine6_q3_octet_shape(x, w, scales, biases, K, N) &&
+      k3_affine6_q3_octet_enabled()) {
+    qmv_k3_affine6_q3_octet(
+        x,
+        w,
+        scales,
+        biases,
+        out,
+        group_size,
+        bits,
+        N,
+        K,
+        d,
+        s,
+        mode,
+        k3_affine6_q3_octet_variant(N));
     return;
   }
   if (mode == "affine" && biases && group_size == 64 && bits == 6 &&

@@ -1496,6 +1496,351 @@ METAL_FUNC void qmv_affine6_triplet_v5_impl(
   }
 }
 
+// ---------------------------------------------------------------------------
+// Halves of unpack_affine6_v5_16.  The octet kernel walks the 6-bit stream in
+// eight-value chunks when it is carrying many weight rows, because wf[R][16]
+// alone is 16*R live registers and that is what pushes R=4 over the 128-register
+// cliff.  Same values, same order, just cracked in two steps.
+METAL_FUNC void unpack_affine6_octet_8_lo(uint u0, uint u1, thread float* wf) {
+  wf[0] = static_cast<float>(u0 & 63u);
+  wf[1] = static_cast<float>((u0 >> 6) & 63u);
+  wf[2] = static_cast<float>((u0 >> 12) & 63u);
+  wf[3] = static_cast<float>((u0 >> 18) & 63u);
+  wf[4] = static_cast<float>((u0 >> 24) & 63u);
+  wf[5] = static_cast<float>((u0 >> 30) | ((u1 & 15u) << 2));
+  wf[6] = static_cast<float>((u1 >> 4) & 63u);
+  wf[7] = static_cast<float>((u1 >> 10) & 63u);
+}
+
+METAL_FUNC void unpack_affine6_octet_8_hi(uint u1, uint u2, thread float* wf) {
+  wf[0] = static_cast<float>((u1 >> 16) & 63u);
+  wf[1] = static_cast<float>((u1 >> 22) & 63u);
+  wf[2] = static_cast<float>((u1 >> 28) | ((u2 & 3u) << 4));
+  wf[3] = static_cast<float>((u2 >> 2) & 63u);
+  wf[4] = static_cast<float>((u2 >> 8) & 63u);
+  wf[5] = static_cast<float>((u2 >> 14) & 63u);
+  wf[6] = static_cast<float>((u2 >> 20) & 63u);
+  wf[7] = static_cast<float>(u2 >> 26);
+}
+
+// M=8 "octet" QMV for the affine-6 Q3 MoE expert path.
+//
+// Motivation: the speculative decode verify width is pinned to 3 only because
+// every fast expert kernel hard-codes M=3.  A width-8 draft/verify step wants
+// the same weight stream to feed eight activation rows.  The weight stream is
+// the dominant memory traffic and is completely shared, so an M=8 launch should
+// cost close to an M=3 launch if -- and only if -- the per-row work stays cheap.
+//
+// Structure (the part that matters):
+//   * Each 16-value 6-bit sub-block is cracked ONCE per weight row into wf[16].
+//   * The affine scale/bias are folded into that unpack (wf = sc*w + bs), so the
+//     eight rows do a plain dot product and the kernel never needs the
+//     per-row "sum of x" term that v5 carries.  v5's sum term costs M*16 adds
+//     per block, i.e. as much as the entire M=8 FMA budget at R=1; folding it
+//     into the shared unpack costs R*16 FMAs instead and removes ~40% of the
+//     ALU work at M=8.
+//   * Rows are walked m-outer / r-inner so xf[16] is loaded once per (block, m)
+//     and reused across all R weight rows.  The transpose (r-outer) would need
+//     xf[8][16] = 128 live registers and is exactly the naive widening that
+//     spills.  This form keeps wf[R][16] live instead, which is 16*R.
+//
+// Live registers at R=1: wf[16] + xf[16] + results[8] + u[3] ~= 45, i.e. LESS
+// than the M=3 v5 kernel at R=4.  R is left as a template parameter (1/2/4)
+// because the x-load traffic amortizes over R while occupancy drops with it.
+template <
+    typename T,
+    int group_size,
+    int results_per_simdgroup = 1,
+    int packs_per_thread = 4>
+METAL_FUNC void qmv_affine6_octet_impl(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int M = 8;
+  constexpr int R = results_per_simdgroup;
+  constexpr int num_simdgroups = 2;
+  constexpr int pack_factor = 4;
+  constexpr int bytes_per_pack = 3;
+  constexpr int values_per_thread = pack_factor * packs_per_thread; // 16|32
+  constexpr int bytes_per_thread = packs_per_thread * bytes_per_pack; // 12|24
+  constexpr int words_per_thread = bytes_per_thread / 4; // 3|6
+  constexpr int sub_blocks = values_per_thread / 16; // 1|2
+  constexpr int block_size = values_per_thread * SIMD_SIZE; // 512|1024
+  constexpr int scale_step_per_thread = group_size / values_per_thread; // 4|2
+
+  const device uint8_t* ws = reinterpret_cast<const device uint8_t*>(w);
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+  const int out_row = tid.y * (num_simdgroups * R) + simd_gid * R;
+
+  ws += out_row * in_vec_size_w + simd_lid * bytes_per_thread;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += simd_lid * values_per_thread;
+  y += out_row;
+
+  float results[M * R];
+#pragma clang loop unroll(full)
+  for (int i = 0; i < M * R; ++i) {
+    results[i] = 0.0f;
+  }
+
+  const device T* x_block = x;
+  for (int k = 0; k < in_vec_size; k += block_size) {
+    uint u[words_per_thread * R];
+    float sc[R];
+    float bs[R];
+#pragma clang loop unroll(full)
+    for (int r = 0; r < R; ++r) {
+      const device uint* packed =
+          reinterpret_cast<const device uint*>(ws + r * in_vec_size_w);
+#pragma clang loop unroll(full)
+      for (int p = 0; p < words_per_thread; ++p) {
+        u[words_per_thread * r + p] = packed[p];
+      }
+      sc[r] = static_cast<float>(scales[r * in_vec_size_g]);
+      bs[r] = static_cast<float>(biases[r * in_vec_size_g]);
+    }
+
+#pragma clang loop unroll(full)
+    for (int sb = 0; sb < sub_blocks; ++sb) {
+      // One crack of the packed 6-bit stream per weight row, with the affine
+      // dequantization folded in.  Everything below is a plain dot product.
+      float wf[R][16];
+#pragma clang loop unroll(full)
+      for (int r = 0; r < R; ++r) {
+        unpack_affine6_v5_16(
+            u[words_per_thread * r + 3 * sb],
+            u[words_per_thread * r + 3 * sb + 1],
+            u[words_per_thread * r + 3 * sb + 2],
+            wf[r]);
+#pragma clang loop unroll(full)
+        for (int j = 0; j < 16; ++j) {
+          wf[r][j] = sc[r] * wf[r][j] + bs[r];
+        }
+      }
+
+#pragma clang loop unroll(full)
+      for (int m = 0; m < M; ++m) {
+        float xf[16];
+        const device vec<T, 4>* xv = reinterpret_cast<const device vec<T, 4>*>(
+            x_block + m * in_vec_size + sb * 16);
+        const vec<T, 4> v0 = xv[0];
+        const vec<T, 4> v1 = xv[1];
+        const vec<T, 4> v2 = xv[2];
+        const vec<T, 4> v3 = xv[3];
+        xf[0] = v0.x;
+        xf[1] = v0.y;
+        xf[2] = v0.z;
+        xf[3] = v0.w;
+        xf[4] = v1.x;
+        xf[5] = v1.y;
+        xf[6] = v1.z;
+        xf[7] = v1.w;
+        xf[8] = v2.x;
+        xf[9] = v2.y;
+        xf[10] = v2.z;
+        xf[11] = v2.w;
+        xf[12] = v3.x;
+        xf[13] = v3.y;
+        xf[14] = v3.z;
+        xf[15] = v3.w;
+#pragma clang loop unroll(full)
+        for (int r = 0; r < R; ++r) {
+          float a = 0.0f;
+#pragma clang loop unroll(full)
+          for (int j = 0; j < 16; ++j) {
+            a += xf[j] * wf[r][j];
+          }
+          results[M * r + m] += a;
+        }
+      }
+    }
+
+    ws += block_size * bytes_per_pack / pack_factor;
+    scales += block_size / group_size;
+    biases += block_size / group_size;
+    x_block += block_size;
+  }
+
+#pragma clang loop unroll(full)
+  for (int r = 0; r < R; ++r) {
+#pragma clang loop unroll(full)
+    for (int m = 0; m < M; ++m) {
+      const float res = simd_sum(results[M * r + m]);
+      if (simd_lid == 0) {
+        y[m * out_vec_size + r] = static_cast<T>(res);
+      }
+    }
+  }
+}
+
+// Eight-row accumulation against one already-dequantized eight-value chunk of
+// R weight rows.  Split out only so the narrow octet kernel can call it twice
+// per sub-block without duplicating the body.
+template <typename T, int M, int R>
+METAL_FUNC void octet_accumulate_8(
+    const device T* x_chunk,
+    const int x_row_stride,
+    const thread float (&wf)[R][8],
+    thread float* results) {
+#pragma clang loop unroll(full)
+  for (int m = 0; m < M; ++m) {
+    const device vec<T, 4>* xv =
+        reinterpret_cast<const device vec<T, 4>*>(x_chunk + m * x_row_stride);
+    const vec<T, 4> v0 = xv[0];
+    const vec<T, 4> v1 = xv[1];
+    float xf[8];
+    xf[0] = v0.x;
+    xf[1] = v0.y;
+    xf[2] = v0.z;
+    xf[3] = v0.w;
+    xf[4] = v1.x;
+    xf[5] = v1.y;
+    xf[6] = v1.z;
+    xf[7] = v1.w;
+#pragma clang loop unroll(full)
+    for (int r = 0; r < R; ++r) {
+      float a = 0.0f;
+#pragma clang loop unroll(full)
+      for (int j = 0; j < 8; ++j) {
+        a += xf[j] * wf[r][j];
+      }
+      results[M * r + m] += a;
+    }
+  }
+}
+
+// Narrow-chunk sibling of qmv_affine6_octet_impl.  Identical arithmetic and
+// identical memory pattern; the only difference is that the 6-bit stream is
+// cracked eight values at a time instead of sixteen, which halves the live
+// wf[] footprint (16*R -> 8*R registers).  At R=1/R=2 that is irrelevant and
+// the wide form is at least as good, but at R=4 the wide form needs
+// results[32] + wf[64] + xf[16] and spills; the narrow form fits, and R=4
+// halves the number of simdgroups that each have to stream all eight x rows.
+template <
+    typename T,
+    int group_size,
+    int results_per_simdgroup = 4,
+    int packs_per_thread = 4>
+METAL_FUNC void qmv_affine6_octet_narrow_impl(
+    const device uint32_t* w,
+    const device T* scales,
+    const device T* biases,
+    const device T* x,
+    device T* y,
+    const constant int& in_vec_size,
+    const constant int& out_vec_size,
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  constexpr int M = 8;
+  constexpr int R = results_per_simdgroup;
+  constexpr int num_simdgroups = 2;
+  constexpr int pack_factor = 4;
+  constexpr int bytes_per_pack = 3;
+  constexpr int values_per_thread = pack_factor * packs_per_thread;
+  constexpr int bytes_per_thread = packs_per_thread * bytes_per_pack;
+  constexpr int words_per_thread = bytes_per_thread / 4;
+  constexpr int sub_blocks = values_per_thread / 16;
+  constexpr int block_size = values_per_thread * SIMD_SIZE;
+  constexpr int scale_step_per_thread = group_size / values_per_thread;
+
+  const device uint8_t* ws = reinterpret_cast<const device uint8_t*>(w);
+  const int in_vec_size_w = in_vec_size * bytes_per_pack / pack_factor;
+  const int in_vec_size_g = in_vec_size / group_size;
+  const int out_row = tid.y * (num_simdgroups * R) + simd_gid * R;
+
+  ws += out_row * in_vec_size_w + simd_lid * bytes_per_thread;
+  scales += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  biases += out_row * in_vec_size_g + simd_lid / scale_step_per_thread;
+  x += simd_lid * values_per_thread;
+  y += out_row;
+
+  float results[M * R];
+#pragma clang loop unroll(full)
+  for (int i = 0; i < M * R; ++i) {
+    results[i] = 0.0f;
+  }
+
+  const device T* x_block = x;
+  for (int k = 0; k < in_vec_size; k += block_size) {
+    uint u[words_per_thread * R];
+    float sc[R];
+    float bs[R];
+#pragma clang loop unroll(full)
+    for (int r = 0; r < R; ++r) {
+      const device uint* packed =
+          reinterpret_cast<const device uint*>(ws + r * in_vec_size_w);
+#pragma clang loop unroll(full)
+      for (int p = 0; p < words_per_thread; ++p) {
+        u[words_per_thread * r + p] = packed[p];
+      }
+      sc[r] = static_cast<float>(scales[r * in_vec_size_g]);
+      bs[r] = static_cast<float>(biases[r * in_vec_size_g]);
+    }
+
+#pragma clang loop unroll(full)
+    for (int sb = 0; sb < sub_blocks; ++sb) {
+      {
+        float wf[R][8];
+#pragma clang loop unroll(full)
+        for (int r = 0; r < R; ++r) {
+          unpack_affine6_octet_8_lo(
+              u[words_per_thread * r + 3 * sb],
+              u[words_per_thread * r + 3 * sb + 1],
+              wf[r]);
+#pragma clang loop unroll(full)
+          for (int j = 0; j < 8; ++j) {
+            wf[r][j] = sc[r] * wf[r][j] + bs[r];
+          }
+        }
+        octet_accumulate_8<T, M, R>(
+            x_block + sb * 16, in_vec_size, wf, results);
+      }
+      {
+        float wf[R][8];
+#pragma clang loop unroll(full)
+        for (int r = 0; r < R; ++r) {
+          unpack_affine6_octet_8_hi(
+              u[words_per_thread * r + 3 * sb + 1],
+              u[words_per_thread * r + 3 * sb + 2],
+              wf[r]);
+#pragma clang loop unroll(full)
+          for (int j = 0; j < 8; ++j) {
+            wf[r][j] = sc[r] * wf[r][j] + bs[r];
+          }
+        }
+        octet_accumulate_8<T, M, R>(
+            x_block + sb * 16 + 8, in_vec_size, wf, results);
+      }
+    }
+
+    ws += block_size * bytes_per_pack / pack_factor;
+    scales += block_size / group_size;
+    biases += block_size / group_size;
+    x_block += block_size;
+  }
+
+#pragma clang loop unroll(full)
+  for (int r = 0; r < R; ++r) {
+#pragma clang loop unroll(full)
+    for (int m = 0; m < M; ++m) {
+      const float res = simd_sum(results[M * r + m]);
+      if (simd_lid == 0) {
+        y[m * out_vec_size + r] = static_cast<T>(res);
+      }
+    }
+  }
+}
+
 // Exact low-register M=3 specialization for Kimi K3's affine-6 QKV and
 // full-rank gate projections. The stock QMV makes M a grid dimension and
 // therefore issues three independent weight streams. Each SIMD group here
@@ -2908,6 +3253,114 @@ template <typename T, const int group_size, const int bits>
     uint simd_lid [[thread_index_in_simdgroup]]) {
   static_assert(bits == 6, "The K3 Q3 triplet v5 requires 6 bits");
   qmv_affine6_triplet_v5_impl<T, group_size, 4, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_octet_r1(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 octet requires 6 bits");
+  qmv_affine6_octet_impl<T, group_size, 1, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_octet_r2(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 octet requires 6 bits");
+  qmv_affine6_octet_impl<T, group_size, 2, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_octet_r4(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 octet requires 6 bits");
+  qmv_affine6_octet_impl<T, group_size, 4, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_octet_n2(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 octet requires 6 bits");
+  qmv_affine6_octet_narrow_impl<T, group_size, 2, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_octet_n4(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 octet requires 6 bits");
+  qmv_affine6_octet_narrow_impl<T, group_size, 4, 4>(
+      w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
+      simd_lid);
+}
+
+template <typename T, const int group_size, const int bits>
+[[kernel]] void affine_qmv_octet_n8(
+    const device uint32_t* w [[buffer(0)]],
+    const device T* scales [[buffer(1)]],
+    const device T* biases [[buffer(2)]],
+    const device T* x [[buffer(3)]],
+    device T* y [[buffer(4)]],
+    const constant int& in_vec_size [[buffer(5)]],
+    const constant int& out_vec_size [[buffer(6)]],
+    uint3 tid [[threadgroup_position_in_grid]],
+    uint simd_gid [[simdgroup_index_in_threadgroup]],
+    uint simd_lid [[thread_index_in_simdgroup]]) {
+  static_assert(bits == 6, "The K3 Q3 octet requires 6 bits");
+  qmv_affine6_octet_narrow_impl<T, group_size, 8, 4>(
       w, scales, biases, x, y, in_vec_size, out_vec_size, tid, simd_gid,
       simd_lid);
 }
