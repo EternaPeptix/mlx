@@ -451,6 +451,49 @@ bool k3_affine6_q3_triplet_v4_enabled() {
   return enabled;
 }
 
+bool k3_affine6_q3_triplet_v5_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V5");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V5 must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
+// Rows per SIMD group for the v5 triplet.  Unlike v2/v3 the v5 kernel walks
+// its output rows interleaved inside the K loop, so extra rows amortize the
+// per-iteration x loads instead of merely shrinking the grid.
+int k3_affine6_q3_triplet_v5_rows(int N) {
+  static const int forced = [] {
+    const char* value =
+        std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V5_ROWS");
+    if (value == nullptr || std::string(value) == "auto") {
+      return 0;
+    }
+    const std::string text(value);
+    if (text == "1" || text == "2" || text == "4") {
+      return std::stoi(text);
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V5_ROWS must be auto, 1, 2 or 4");
+  }();
+  if (forced != 0) {
+    return forced;
+  }
+  // Measured on M3 Ultra (best-of-900 launches per config): the narrow
+  // projections run fastest with four interleaved rows per SIMD group
+  // (N=6144: 587 GB/s vs 550 with two rows), while N=18432 (416 vs 417 but
+  // far lower variance) and the transposed K=6144, N=7168 projection
+  // (555 vs 465 with one row) prefer two rows.
+  return N == 6144 ? 4 : 2;
+}
+
 bool k3_affine6_q3_triplet_v3_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V3");
@@ -850,11 +893,15 @@ void qmv_k3_affine6_q3_triplet(
 
   // The v3 kernels unpack each weight block once and run the affine-8-style
   // eight-FMA row accumulation; selected by MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V3.
+  // The v5 kernels interleave the output rows inside the K loop so the three
+  // speculative x rows are loaded once per iteration and amortize across all
+  // rows; selected by MLX_METAL_K3_AFFINE6_Q3_TRIPLET_V5, ranked above v3/v4.
+  const bool v5 = k3_affine6_q3_triplet_v5_enabled();
   const bool v3 = k3_affine6_q3_triplet_v3_enabled();
   const bool v4 = k3_affine6_q3_triplet_v4_enabled();
-  const char* r1 = v4 ? "qmv_triplet4_r1" : v3 ? "qmv_triplet3_r1" : "qmv_triplet_r1";
-  const char* r2 = v4 ? "qmv_triplet4_r2" : v3 ? "qmv_triplet3_r2" : "qmv_triplet_r2";
-  const char* r4 = v4 ? "qmv_triplet4_r4" : v3 ? "qmv_triplet3_r4" : "qmv_triplet";
+  const char* r1 = v5 ? "qmv_triplet5_r1" : v4 ? "qmv_triplet4_r1" : v3 ? "qmv_triplet3_r1" : "qmv_triplet_r1";
+  const char* r2 = v5 ? "qmv_triplet5_r2" : v4 ? "qmv_triplet4_r2" : v3 ? "qmv_triplet3_r2" : "qmv_triplet_r2";
+  const char* r4 = v5 ? "qmv_triplet5_r4" : v4 ? "qmv_triplet4_r4" : v3 ? "qmv_triplet3_r4" : "qmv_triplet";
   const std::string variant = results_per_simdgroup == 1
       ? r1
       : results_per_simdgroup == 2 ? r2 : r4;
@@ -2173,7 +2220,9 @@ void dispatch_qmv(
     // the narrow projections need the one-row variant to fill the GPU.
     qmv_k3_affine6_q3_triplet(
         x, w, scales, biases, out, group_size, bits, N, K, d, s, mode,
-        k3_affine6_q3_triplet_v2_rows(N));
+        k3_affine6_q3_triplet_v5_enabled()
+            ? k3_affine6_q3_triplet_v5_rows(N)
+            : k3_affine6_q3_triplet_v2_rows(N));
     return;
   }
   if (mode == "affine" && biases && group_size == 64 && bits == 6 &&

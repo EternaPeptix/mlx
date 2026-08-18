@@ -209,6 +209,9 @@ instantiate_quantized(affine_qmv_triplet4_r4, bfloat16_t, 64, 6)
 instantiate_quantized(affine_qmv_triplet3_r1, bfloat16_t, 64, 6)
 instantiate_quantized(affine_qmv_triplet3_r2, bfloat16_t, 64, 6)
 instantiate_quantized(affine_qmv_triplet3_r4, bfloat16_t, 64, 6)
+instantiate_quantized(affine_qmv_triplet5_r1, bfloat16_t, 64, 6)
+instantiate_quantized(affine_qmv_triplet5_r2, bfloat16_t, 64, 6)
+instantiate_quantized(affine_qmv_triplet5_r4, bfloat16_t, 64, 6)
 instantiate_quantized(affine_qmv_k3_quad, bfloat16_t, 64, 6)
 
 instantiate_kernel(
