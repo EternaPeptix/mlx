@@ -381,6 +381,21 @@ bool k3_affine8_crossrow_enabled() {
   return enabled;
 }
 
+bool k3_qmv_prefetch_enabled() {
+  static const bool enabled = [] {
+    const char* value = std::getenv("MLX_METAL_K3_QMV_PREFETCH");
+    if (value == nullptr || std::string(value) == "0") {
+      return false;
+    }
+    if (std::string(value) == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "MLX_METAL_K3_QMV_PREFETCH must be exactly 0 or 1");
+  }();
+  return enabled;
+}
+
 bool k3_affine6_q3_triplet_enabled() {
   static const bool enabled = [] {
     const char* value = std::getenv("MLX_METAL_K3_AFFINE6_Q3_TRIPLET");
@@ -780,7 +795,17 @@ void qmv_k3_rowpair(
           (results_per_simdgroup * num_simdgroups),
       1);
 
-  const char* base = crossrow ? "qmv_crossrow" : "qmv_rowtile";
+  // Register prefetch (MLX_METAL_K3_QMV_PREFETCH): software-pipelined
+  // siblings that issue the next k-block's weight/scale/bias loads before the
+  // current block's FMAs.  Bit-exact with the non-prefetch kernels.
+  // (K=3584, N=7168) is excluded: it measured consistently slower with
+  // prefetch (~113us -> ~120-127us) while every other rowpair shape gained
+  // 2-6%, so that shape keeps the non-prefetch kernels even when the gate
+  // is on.
+  const bool prefetch =
+      k3_qmv_prefetch_enabled() && !(K == 3584 && N == 7168);
+  const char* base = crossrow ? (prefetch ? "qmv_crossrow_pf" : "qmv_crossrow")
+                              : (prefetch ? "qmv_rowtile_pf" : "qmv_rowtile");
   std::string kname;
   kname.reserve(96);
   std::string type_string = get_type_string(x.dtype());
@@ -899,9 +924,22 @@ void qmv_k3_affine6_q3_triplet(
   const bool v5 = k3_affine6_q3_triplet_v5_enabled();
   const bool v3 = k3_affine6_q3_triplet_v3_enabled();
   const bool v4 = k3_affine6_q3_triplet_v4_enabled();
-  const char* r1 = v5 ? "qmv_triplet5_r1" : v4 ? "qmv_triplet4_r1" : v3 ? "qmv_triplet3_r1" : "qmv_triplet_r1";
-  const char* r2 = v5 ? "qmv_triplet5_r2" : v4 ? "qmv_triplet4_r2" : v3 ? "qmv_triplet3_r2" : "qmv_triplet_r2";
-  const char* r4 = v5 ? "qmv_triplet5_r4" : v4 ? "qmv_triplet4_r4" : v3 ? "qmv_triplet3_r4" : "qmv_triplet";
+  // Register prefetch (MLX_METAL_K3_QMV_PREFETCH): the v3 triplet has a
+  // software-pipelined sibling (qmv_triplet3pf_*) that issues the next
+  // k-block's packed-weight and scale/bias loads before the current block's
+  // FMAs.  It is bit-exact with v3, but it is NOT routed by default: over
+  // eight interleaved A/B rounds on (K=7168, N=18432) and (K=7168, N=6144) it
+  // measured +1.6% / +3.4% on the min and +1.4% / -2.3% on the median, i.e. a
+  // wash inside the ~2% run-to-run noise floor.  The v3 triplet already reads
+  // its codes as three uchar4 loads per block, so the compiler was hoisting
+  // most of the load stream on its own and the explicit pipeline buys nothing.
+  // Flip kRouteTripletPrefetch to re-enable for measurement.
+  constexpr bool kRouteTripletPrefetch = false;
+  const bool pf3 =
+      kRouteTripletPrefetch && v3 && !v5 && !v4 && k3_qmv_prefetch_enabled();
+  const char* r1 = v5 ? "qmv_triplet5_r1" : v4 ? "qmv_triplet4_r1" : pf3 ? "qmv_triplet3pf_r1" : v3 ? "qmv_triplet3_r1" : "qmv_triplet_r1";
+  const char* r2 = v5 ? "qmv_triplet5_r2" : v4 ? "qmv_triplet4_r2" : pf3 ? "qmv_triplet3pf_r2" : v3 ? "qmv_triplet3_r2" : "qmv_triplet_r2";
+  const char* r4 = v5 ? "qmv_triplet5_r4" : v4 ? "qmv_triplet4_r4" : pf3 ? "qmv_triplet3pf_r4" : v3 ? "qmv_triplet3_r4" : "qmv_triplet";
   const std::string variant = results_per_simdgroup == 1
       ? r1
       : results_per_simdgroup == 2 ? r2 : r4;
