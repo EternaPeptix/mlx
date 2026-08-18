@@ -222,6 +222,180 @@ class EvalDegreeMap {
   int log2_capacity_{0};
 };
 
+// ---------------------------------------------------------------------------
+// K3 slot-merge tape clustering.
+//
+// The Metal backend can fuse several K3 triplet quantized matmuls into one
+// kernel launch, but only while they are *adjacent* in the evaluation order:
+// a held-back dispatch has to be flushed as soon as any other kernel sets a
+// pipeline state.  The BFS tape built below almost never places two
+// compatible matmuls next to each other -- in a Kimi K3 sparse layer the four
+// mutually independent front projections are separated by the router's
+// top-k chain -- so the backend merge never fires on the real graph.
+//
+// This pass hoists a later compatible matmul up next to an earlier one when
+// nothing it would jump over is an ancestor of it.  Any such permutation is
+// still a topological order of the same graph, so results are unchanged; the
+// encoder's own barrier tracking continues to order real dependencies.
+bool k3_slot_merge_reorder_enabled() {
+  static const bool enabled = [] {
+    const char* raw = std::getenv("MLX_METAL_K3_MOE_SLOT_MERGE");
+    if (raw == nullptr) {
+      return false;
+    }
+    std::string value(raw);
+    if (value == "0") {
+      return false;
+    }
+    if (value == "1") {
+      return true;
+    }
+    throw std::invalid_argument(
+        "[eval] MLX_METAL_K3_MOE_SLOT_MERGE must be exactly \"0\" or \"1\".");
+  }();
+  return enabled;
+}
+
+struct K3MergeSig {
+  int group_size{0};
+  int bits{0};
+  int mode{0};
+  int stream{0};
+  int64_t k{0};
+  bool operator==(const K3MergeSig& o) const {
+    return group_size == o.group_size && bits == o.bits && mode == o.mode &&
+        stream == o.stream && k == o.k;
+  }
+};
+
+// True when `a` is a K3-triplet-shaped quantized matmul, i.e. one the Metal
+// backend may hand to the slot-merge path.  Deliberately a superset of the
+// backend's exact shape whitelist: clustering a matmul the backend then
+// declines to merge is harmless, it simply encodes on its own.
+bool k3_merge_signature(const array& a, K3MergeSig& sig) {
+  if (!a.has_primitive() || a.primitive().device() != Device::gpu) {
+    return false;
+  }
+  auto* qm = dynamic_cast<const QuantizedMatmul*>(&a.primitive());
+  if (qm == nullptr) {
+    return false;
+  }
+  auto [group_size, bits, mode, transpose] = qm->state();
+  if (!transpose || group_size != 64 || (bits != 6 && bits != 8) ||
+      mode != QuantizationMode::Affine) {
+    return false;
+  }
+  const auto& x = a.inputs()[0];
+  if (x.ndim() != 3 || x.shape(-3) != 1 || x.shape(-2) != 3) {
+    return false;
+  }
+  sig.group_size = group_size;
+  sig.bits = bits;
+  sig.mode = static_cast<int>(mode);
+  sig.stream = a.primitive().stream().index;
+  sig.k = x.shape(-1);
+  return true;
+}
+
+// Can exec[j] be moved back to index dst without violating a dependency?
+// Only if nothing in [dst, j) is an ancestor of exec[j].
+//
+// Checking exec[j]'s *direct* inputs against the window is enough to rule out
+// transitive ancestors too.  Suppose some exec[m], dst <= m < j, were a
+// transitive but not direct ancestor.  Then a chain exec[m] -> ... -> p ->
+// exec[j] exists with p a direct input of exec[j].  `exec` is a topological
+// order, so p sits after exec[m] and before exec[j] -- i.e. inside [dst, j) --
+// and p is in the tape (it cannot already be evaluated while its ancestor
+// exec[m] still awaits evaluation).  So the window scan meets p and rejects.
+//
+// Siblings are checked because a multi-output primitive occupies a single tape
+// entry while exec[j] may consume any one of its outputs.
+bool k3_can_hoist(const std::vector<array>& exec, int dst, int j) {
+  if (dst >= j) {
+    return true;
+  }
+  const int stream = exec[j].primitive().stream().index;
+  std::unordered_set<std::uintptr_t> need;
+  for (const auto& in : exec[j].inputs()) {
+    need.insert(in.id());
+  }
+  for (int m = j - 1; m >= dst; --m) {
+    const array& c = exec[m];
+    // Keep the pass inside one stream so cross-stream fences are untouched.
+    if (!c.has_primitive() || c.primitive().stream().index != stream) {
+      return false;
+    }
+    if (need.count(c.id()) > 0) {
+      return false;
+    }
+    for (const auto& s : c.siblings()) {
+      if (need.count(s.id()) > 0) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+// The tape is consumed back-to-front, so execution order is its reverse.
+void k3_reorder_tape(std::deque<array>& tape) {
+  const int n = static_cast<int>(tape.size());
+  if (n < 3) {
+    return;
+  }
+  constexpr int kMaxSlots = 4;
+  constexpr int kWindow = 96;
+
+  std::vector<array> exec;
+  exec.reserve(n);
+  for (int i = n - 1; i >= 0; --i) {
+    exec.push_back(tape[i]);
+  }
+
+  // Classify every node once. Doing this inside the search window instead
+  // would cost a dynamic_cast per (anchor, window) pair -- tens of thousands
+  // per forward -- for the same answer.
+  std::vector<K3MergeSig> sig(n);
+  std::vector<char> is_k3(n, 0);
+  int n_k3 = 0;
+  for (int i = 0; i < n; ++i) {
+    if (k3_merge_signature(exec[i], sig[i])) {
+      is_k3[i] = 1;
+      ++n_k3;
+    }
+  }
+  if (n_k3 < 2) {
+    return;
+  }
+
+  for (int i = 0; i < n; ++i) {
+    if (!is_k3[i]) {
+      continue;
+    }
+    const K3MergeSig anchor = sig[i];
+    int group = 1;
+    int j = i + 1;
+    const int limit = std::min(n, i + kWindow);
+    while (group < kMaxSlots && j < limit) {
+      const int dst = i + group;
+      if (is_k3[j] && sig[j] == anchor && k3_can_hoist(exec, dst, j)) {
+        std::rotate(
+            exec.begin() + dst, exec.begin() + j, exec.begin() + (j + 1));
+        std::rotate(sig.begin() + dst, sig.begin() + j, sig.begin() + (j + 1));
+        std::rotate(
+            is_k3.begin() + dst, is_k3.begin() + j, is_k3.begin() + (j + 1));
+        ++group;
+      }
+      ++j;
+    }
+    i += group - 1;
+  }
+
+  for (int i = 0; i < n; ++i) {
+    tape[n - 1 - i] = exec[i];
+  }
+}
+
 } // namespace
 
 // Initialize the static tracing members from transforms_impl.h
@@ -382,6 +556,10 @@ array eval_impl(std::vector<array> outputs, bool async) {
         tape.push_back(in);
       }
     }
+  }
+
+  if (k3_slot_merge_reorder_enabled()) {
+    k3_reorder_tape(tape);
   }
 
   std::set<Stream> open_streams;
