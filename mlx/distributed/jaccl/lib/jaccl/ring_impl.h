@@ -235,9 +235,9 @@ class RingImpl {
 
     ring_pass<2, char>(
         lw,
+        all_gather_extent(n_bytes, size_),
         n_bytes,
-        n_bytes,
-        n_bytes * size_,
+        all_gather_extent(n_bytes, size_),
         n_bytes_per_wire,
         wire_offset,
         wire_end,
