@@ -2569,9 +2569,30 @@ void dispatch_qmv(
     return;
   }
 
+  // The K3 selectors were certified bit-exact against the stock qmv kernel.
+  // MLX 0.32.2's newer qmv_wide kernel has a different accumulation order,
+  // so keep exact selector-matching shapes on qmv when their selector is off.
+  // This preserves a meaningful bit-exact control without changing dispatch
+  // for any shape outside the retained K3 surface.
+  const bool k3_exact_control_shape = mode == "affine" && biases &&
+      group_size == 64 && x.dtype() == bfloat16 && B == 1 &&
+      ((bits == 6 && M == 3 &&
+        (is_k3_affine6_q3_triplet_v2_shape(
+             x, w, scales, biases, K, N) ||
+         is_k3_affine6_q3_triplet_shape(x, w, scales, biases, K, N))) ||
+       (bits == 6 && M == 4 &&
+        is_k3_affine6_q4_quad_shape(x, w, scales, biases, K, N)) ||
+       (bits == 8 && M == 3 &&
+        is_k3_affine8_q3_triplet_shape(x, w, scales, biases, K, N)) ||
+       (bits == 8 && M == 8 &&
+        (is_k3_affine8_rowtile_shape(K, N) ||
+         is_k3_packed_front_rowtile_shape(
+             x, w, scales, biases, K, N))));
+
   // Small batch so route to qmv_wide, which reuses each weight group across the
   // M vectors.
-  if (M >= 2 && use_qmv_wide(mode, d) && !global_scale) {
+  if (M >= 2 && use_qmv_wide(mode, d) && !global_scale &&
+      !k3_exact_control_shape) {
     qmv_wide(x, w, scales, biases, out, group_size, bits, M, N, K, d, s, mode);
     return;
   }
@@ -2743,6 +2764,7 @@ void GatherQMM::eval_gpu(const std::vector<array>& inputs, array& out) {
         w,
         scales,
         biases,
+        std::nullopt,
         lhs_indices,
         rhs_indices,
         out,

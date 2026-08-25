@@ -42,7 +42,12 @@ RingGroup::RingGroup(
   ring_ = RingImpl(
       rank_, size_, left_, right_, send_buffers_, recv_buffers_, &pool_);
   if (tp2_hybrid_enabled_) {
-    mesh_ = MeshImpl(rank_, size_, mesh_connections_, mesh_buffers_);
+    mesh_ = MeshImpl(
+        rank_,
+        size_,
+        mesh_connections_,
+        mesh_buffers_,
+        mesh_scatter_buffers_);
   }
 }
 
@@ -177,6 +182,7 @@ void RingGroup::allocate_buffers() {
   send_buffers_.clear();
   recv_buffers_.clear();
   mesh_buffers_.clear();
+  mesh_scatter_buffers_.clear();
 
   // Allocate the memory
   for (int k = 0; k < BUFFER_SIZES; k++) {
@@ -193,6 +199,11 @@ void RingGroup::allocate_buffers() {
       for (int i = 0; i < NUM_BUFFERS; i++) {
         for (int peer = 0; peer < size_; peer++) {
           mesh_buffers_.emplace_back(FRAME_SIZE * (1 << k));
+        }
+        // Match MeshImpl's current contract: size_ send slots followed by
+        // size_ receive slots for each size and buffer index.
+        for (int peer = 0; peer < 2 * size_; peer++) {
+          mesh_scatter_buffers_.emplace_back(FRAME_SIZE * (1 << k));
         }
       }
     }
@@ -235,6 +246,19 @@ void RingGroup::allocate_buffers() {
             buffer.register_to_protection_domain(
                 mesh_connections_[peer].protection_domain);
           }
+        }
+
+        int scatter_base = k * NUM_BUFFERS * 2 * size_ + i * 2 * size_;
+        for (int peer = 0; peer < size_; peer++) {
+          if (peer == rank_) {
+            continue;
+          }
+          mesh_scatter_buffers_[scatter_base + peer]
+              .register_to_protection_domain(
+                  mesh_connections_[peer].protection_domain);
+          mesh_scatter_buffers_[scatter_base + size_ + peer]
+              .register_to_protection_domain(
+                  mesh_connections_[peer].protection_domain);
         }
       }
     }

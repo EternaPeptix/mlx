@@ -99,6 +99,7 @@ class RingGroup : public Group {
   bool tp2_hybrid_enabled_{false};
   std::vector<Connection> mesh_connections_;
   std::vector<SharedBuffer> mesh_buffers_;
+  std::vector<SharedBuffer> mesh_scatter_buffers_;
   MeshImpl mesh_;
   // Declared before ring_ so it outlives the RingImpl that points at it.
   ThreadPool pool_;
