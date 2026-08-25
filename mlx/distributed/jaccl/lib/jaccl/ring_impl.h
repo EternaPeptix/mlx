@@ -6,6 +6,7 @@
 #include <span>
 
 #include "jaccl/rdma.h"
+#include "jaccl/ring_partition.h"
 #include "jaccl/threadpool.h"
 
 constexpr int RING_MAX_CONNS = 4;
@@ -198,16 +199,18 @@ class RingImpl {
     size_t n_bytes_per_wire = (n_bytes + (2 * n_wires) - 1) / (2 * n_wires);
     dispatch_wires(n_wires, [&](int lw) {
       all_gather_wire(
-          out_ptr, n_bytes, static_cast<int64_t>(n_bytes_per_wire), lw);
+          out_ptr,
+          n_bytes,
+          static_cast<int64_t>(n_bytes_per_wire),
+          n_wires,
+          lw);
     });
   }
 
   // Perform the ring all gather for a single wire lw.
   //
-  // The wire is responsible for the contiguous slice
-  //   [lw * n_bytes_per_wire, (lw + 1) * n_bytes_per_wire)
-  // of every rank's n_bytes region, sent in the left direction (lr == 0), and
-  // the mirrored slice sent in the right direction (lr == 1).
+  // The wire is responsible for one contiguous slice in each direction. The
+  // two directions are disjoint and together cover the rank's n_bytes region.
   //
   // This function only ever touches left_[lw] / right_[lw] and the buffers that
   // belong to wire lw so several wires can run concurrently.
@@ -215,14 +218,16 @@ class RingImpl {
       char* out_ptr,
       int64_t n_bytes,
       int64_t n_bytes_per_wire,
+      int n_wires,
       int lw) {
-    // Both directions send the same contiguous slice of each rank's region.
-    int64_t slice = static_cast<int64_t>(lw) * n_bytes_per_wire;
-    int64_t wire_offset[2] = {slice, slice};
-    // Clamp to this wire's slice end so the last frame can't spill into the
-    // next wire's slice.
-    int64_t wire_end_bytes = std::min(n_bytes, slice + n_bytes_per_wire);
-    int64_t wire_end[2] = {wire_end_bytes, wire_end_bytes};
+    int64_t wire_offset[2];
+    int64_t wire_end[2];
+    for (int lr = 0; lr < 2; lr++) {
+      auto slice = all_gather_wire_slice(
+          n_bytes, n_wires, lw, lr, n_bytes_per_wire);
+      wire_offset[lr] = slice.begin;
+      wire_end[lr] = slice.end;
+    }
     int64_t send_offset[2] = {rank_ * n_bytes, rank_ * n_bytes};
     int64_t recv_offset[2] = {
         ((rank_ + size_ - 1) % size_) * n_bytes,

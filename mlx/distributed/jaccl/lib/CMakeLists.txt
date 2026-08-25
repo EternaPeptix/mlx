@@ -74,6 +74,16 @@ if(JACCL_BUILD_TESTS)
   add_test(
     NAME jaccl_tp2_hybrid_policy_test
     COMMAND jaccl_tp2_hybrid_policy_test)
+  add_executable(
+    jaccl_ring_partition_test
+    ${CMAKE_CURRENT_SOURCE_DIR}/tests/ring_partition_test.cpp)
+  target_include_directories(
+    jaccl_ring_partition_test
+    PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+  target_compile_features(jaccl_ring_partition_test PRIVATE cxx_std_20)
+  add_test(
+    NAME jaccl_ring_partition_test
+    COMMAND jaccl_ring_partition_test)
 endif()
 
 # Install targets
